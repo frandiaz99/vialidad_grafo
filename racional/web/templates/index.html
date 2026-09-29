@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Método Racional</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <strong>Método Racional</strong>
+    <span class="sub">Desagües pluviales</span>
+  </div>
+  <input id="nombre" class="nombre" placeholder="Nombre de la obra" aria-label="Nombre de la obra">
+  <div class="acciones">
+    <button id="btn-nueva" title="Empezar desde el ejemplo">Nueva</button>
+    <label class="boton" title="Abrir una planilla .xlsx">Abrir Excel<input id="in-excel" type="file" accept=".xlsx" hidden></label>
+    <button id="btn-legacy" title="Importar archivos del sistema viejo (DATOS, MTR, LLUVIA, IZQ, TTL, PRT)">Importar sistema viejo</button>
+    <button id="btn-guardar">Guardar Excel</button>
+    <button id="btn-calcular" class="primario">Calcular</button>
+    <button id="btn-resultados" disabled>Descargar resultados</button>
+    <button id="btn-pdf" disabled title="Planillas de datos y resultados para imprimir">PDF</button>
+  </div>
+</header>
+
+<div id="mensaje" class="mensaje" hidden></div>
+
+<nav class="pestanas" role="tablist">
+  <button data-tab="datos" class="activa">Datos</button>
+  <button data-tab="lluvia">Lluvia y parámetros</button>
+  <button data-tab="resultados">Resultados</button>
+  <button data-tab="hidrograma">Hidrograma</button>
+  <button data-tab="ayuda">Ayuda</button>
+</nav>
+
+<main>
+  <section id="tab-datos" class="tab activa">
+    <div class="tabla-cont">
+      <table id="tabla-nodos" class="tabla">
+        <thead>
+        <tr class="grupos">
+          <th colspan="6">Nodo y tramo</th>
+          <th colspan="4">Subcuenca propia</th>
+          <th colspan="10">Conducto (dejar vacía la incógnita)</th>
+          <th></th>
+        </tr>
+        <tr>
+          <th>Nodo</th><th>Recibe de</th><th>Conducto</th><th>Cuenca</th><th>Tramo</th><th>Long. (m)</th>
+          <th>T inicio (min)</th><th>Tc (min)</th><th>A (ha)</th><th>C</th>
+          <th>Tipo</th><th>N°</th><th>n</th><th>Pend. (‰)</th><th>D (m)</th><th>B (m)</th><th>Tirante (m)</th><th>Talud m</th><th>H1 (m)</th><th>Presión</th>
+          <th></th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button id="btn-agregar">+ Agregar nodo</button>
+    <p class="nota">Tipo: <b>C</b> circular (dar Pend. o D, o ambos para verificar), <b>R</b> rectangular y <b>T</b> trapecial (dejar vacía una de B, Pend., Tirante o Talud).
+      “Recibe de”: nodos que descargan en este, separados por coma.</p>
+  </section>
+
+  <section id="tab-lluvia" class="tab">
+    <div class="columnas">
+      <fieldset>
+        <legend>Curva de lluvia</legend>
+        <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (I en mm/h, d en minutos).</p>
+        <label>a <input id="ll-a" type="number" step="any"></label>
+        <label>b <input id="ll-b" type="number" step="any"></label>
+        <label>c <input id="ll-c" type="number" step="any"></label>
+        <p id="ll-tabla" class="nota"></p>
+        <svg id="graf-lluvia" class="grafico" viewBox="0 0 600 260" role="img" aria-label="Curva de lluvia"></svg>
+      </fieldset>
+      <fieldset>
+        <legend>Parámetros</legend>
+        <label>Tiempo de viaje en conductos
+          <select id="p-modo"><option value="L/V">Tv = L / V (velocidad del conducto)</option><option value="constante">Tv constante</option></select>
+        </label>
+        <label>Tv constante (min) <input id="p-tv" type="number" min="0" step="1"></label>
+        <label>Duración máxima de lluvia (min) <input id="p-dllv" type="number" min="1" step="1"></label>
+        <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1"></label>
+        <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05"></label>
+        <label>Paso de diámetros comerciales (m) <input id="p-paso" type="number" min="0" step="0.05"></label>
+      </fieldset>
+    </div>
+  </section>
+
+  <section id="tab-resultados" class="tab">
+    <p id="res-vacio" class="nota">Todavía no se calculó. Presioná <b>Calcular</b>.</p>
+    <div class="tabla-cont">
+      <table id="tabla-res" class="tabla">
+        <thead>
+        <tr class="grupos">
+          <th colspan="3"></th>
+          <th colspan="11">Método por hidrogramas (RACIONAL.EXE)</th>
+          <th colspan="3">Método clásico</th>
+          <th></th>
+        </tr>
+        <tr>
+          <th>Nodo</th><th>Tramo</th><th>A acum. (ha)</th>
+          <th>Qmáx (m³/s)</th><th>T Qmáx (min)</th><th>Tipo</th><th>N°</th><th>D / B (m)</th><th>Tirante (m)</th><th>V (m/s)</th><th>Pend. (‰)</th><th>Retardo (min)</th><th>Sumidero (l/s)</th><th>Presión</th>
+          <th>Q (m³/s)</th><th>Tc (min)</th><th>Dif. %</th>
+          <th>Avisos</th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tab-hidrograma" class="tab">
+    <label>Nodo <select id="sel-nodo"></select></label>
+    <p id="hid-info" class="nota"></p>
+    <svg id="graf-hid" class="grafico grande" viewBox="0 0 900 380" role="img" aria-label="Hidrograma del nodo"></svg>
+  </section>
+
+  <section id="tab-ayuda" class="tab ayuda">
+    <h2>Cómo calcula</h2>
+    <ol>
+      <li>Cada nodo tiene una subcuenca propia cuya área crece linealmente desde el <b>T inicio</b> (tiempo de entrada) hasta el <b>Tc</b>, donde alcanza el área <b>A</b> total.</li>
+      <li>El caudal del nodo se arma sumando, minuto a minuto, su subcuenca y los hidrogramas de los nodos que recibe, corridos en el tiempo de viaje de cada tramo.</li>
+      <li>Q(t) = C·A(t)·I(t) / 360 y se toma el máximo sobre todas las duraciones: <b>Qmáx</b> y <b>T Qmáx</b>.</li>
+      <li>Con Qmáx se dimensiona el conducto con Manning y la velocidad obtenida da el tiempo de viaje del tramo: Tv = L / V (o un valor constante).</li>
+      <li>El método clásico usa en cambio Q = C·A<sub>acumulada</sub>·I(Tc) / 360 con Tc = el mayor tiempo acumulado.</li>
+    </ol>
+    <h2>Subcuencas con varias isócronas</h2>
+    <p>Si una subcuenca no crece linealmente, usá el botón <b>⋯</b> de la fila para cargar varios puntos T:A:C.</p>
+  </section>
+</main>
+
+<dialog id="dlg-legacy">
+  <form method="dialog">
+    <h3>Importar obra del sistema viejo</h3>
+    <p class="nota">Seleccioná juntos los archivos de la obra: <b>DATOS</b> (o DTS…), <b>LLUVIA…</b>, <b>MTR</b>, y opcionalmente <b>IZQ</b>, <b>TTL</b> y <b>PRT</b> (del PRT se toman los conductos ya diseñados).</p>
+    <input id="in-legacy" type="file" multiple>
+    <label><input id="chk-izq" type="checkbox"> Tomar las conexiones de la columna “tramo” del IZQ</label>
+    <menu><button value="cancel">Cancelar</button><button id="btn-legacy-ok" value="ok" class="primario">Importar</button></menu>
+  </form>
+</dialog>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,418 @@
+"""Entrada y salida en Excel (.xlsx).
+
+Planilla de entrada (una obra):
+
+  Obra         parámetros clave / valor (nombre, modo de Tv, lluvia, etc.)
+  Nodos        una fila por nodo: rótulos, longitud, subcuenca simple (T inicio,
+               Tc, A, C) y datos del conducto. Celda vacía = incógnita.
+  Conexiones   Nodo | Recibe | Recibe | ...   (cualquier cantidad de anteriores)
+  Isocronas    (opcional) Nodo | T | A | C, varias filas por nodo; reemplaza a
+               T inicio / Tc / A / C de la hoja Nodos para ese nodo.
+  Lluvia       (opcional) d (min) | R=2 | R=5 | ...; si falta se usa la fórmula
+               de la hoja Obra.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from pathlib import Path
+
+import numpy as np
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+
+from ..core.hidraulica import SeccionSpec
+from ..core.lluvia import CurvaIDF
+from ..core.modelo import MODO_TV_CONSTANTE, MODO_TV_LV, Isocrona, Nodo, Obra, Parametros
+
+
+class ErrorPlanilla(ValueError):
+    pass
+
+
+def _norm(s) -> str:
+    s = "" if s is None else str(s)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return "".join(ch for ch in s.lower() if ch.isalnum())
+
+
+# Columnas de la hoja Nodos: clave interna -> (encabezado, alias normalizados)
+COLUMNAS_NODOS = [
+    ("nodo", "Nodo", []),
+    ("conducto", "Conducto", []),
+    ("cuenca", "Cuenca", []),
+    ("tramo", "Tramo", []),
+    ("longitud", "Long. (m)", ["long", "longitud", "longm", "l"]),
+    ("t_inicio", "T inicio (min)", ["tinicio", "tentrada", "t0"]),
+    ("tc", "Tc (min)", ["tc", "tmin", "t"]),
+    ("area", "A (ha)", ["a", "aha", "area"]),
+    ("c", "C", ["c"]),
+    ("tipo", "Tipo (C/R/T)", ["tipo"]),
+    ("nc", "N° conductos", ["nconductos", "nc", "n0", "cantidad"]),
+    ("n", "n Manning", ["nmanning", "manning"]),
+    ("pendiente", "Pendiente (‰)", ["pendiente", "pend", "pendx1000"]),
+    ("diametro", "D (m)", ["d", "dm", "diametro"]),
+    ("base", "B (m)", ["b", "bm", "base"]),
+    ("tirante", "Tirante (m)", ["tirante", "hm", "h"]),
+    ("talud", "Talud m", ["talud", "m", "taludm"]),
+    ("h1", "H1 (m)", ["h1", "h1m"]),
+    ("presion", "A presión (S/N)", ["apresion", "presion", "apresionsn"]),
+]
+
+PARAMETROS_OBRA = [
+    ("nombre", "Nombre de la obra", ""),
+    ("modo_tv", "Tiempo de viaje (L/V o constante)", MODO_TV_LV),
+    ("tv_constante", "Tv constante (min)", 3),
+    ("duracion_lluvia", "Duración máxima de lluvia (min)", 240),
+    ("t_inicio", "Tiempo de entrada por defecto (min)", 5),
+    ("diametro_min", "Diámetro mínimo (m)", 0.0),
+    ("paso_comercial", "Paso de diámetros comerciales (m)", 0.10),
+    ("recurrencia", "Recurrencia (columna de la hoja Lluvia)", ""),
+    ("lluvia_a", "Fórmula lluvia a  (I = a·d^b − c)", 343),
+    ("lluvia_b", "Fórmula lluvia b", -0.481),
+    ("lluvia_c", "Fórmula lluvia c", 12),
+]
+
+
+def _num(v, defecto=None):
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return defecto
+    if isinstance(v, str):
+        v = v.strip().replace(",", ".")
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise ErrorPlanilla(f"Valor numérico inválido: {v!r}")
+
+
+def _hoja(wb, nombre):
+    for ws in wb.worksheets:
+        if _norm(ws.title) == _norm(nombre):
+            return ws
+    return None
+
+
+def _filas(ws):
+    """Encabezados normalizados y filas no vacías."""
+    filas = [list(r) for r in ws.iter_rows(values_only=True)]
+    for k, r in enumerate(filas):  # primera fila con algún texto = encabezado
+        if any(isinstance(x, str) and x.strip() for x in r):
+            return [_norm(x) for x in r], [f for f in filas[k + 1 :] if any(x not in (None, "") for x in f)]
+    return [], []
+
+
+# ---------------------------------------------------------------------------
+# Lectura
+# ---------------------------------------------------------------------------
+
+
+def leer_obra(path) -> Obra:
+    wb = load_workbook(path, data_only=True)
+    p = {k: d for k, _, d in PARAMETROS_OBRA}
+    ws = _hoja(wb, "Obra")
+    if ws is not None:
+        claves = {_norm(t): k for k, t, _ in PARAMETROS_OBRA}
+        claves.update({_norm(k): k for k, _, _ in PARAMETROS_OBRA})
+        for fila in ws.iter_rows(values_only=True):
+            if fila and _norm(fila[0]) in claves and len(fila) > 1 and fila[1] not in (None, ""):
+                p[claves[_norm(fila[0])]] = fila[1]
+
+    modo = MODO_TV_CONSTANTE if _norm(p["modo_tv"]).startswith("const") else MODO_TV_LV
+    par = Parametros(duracion_lluvia=int(_num(p["duracion_lluvia"], 240)), modo_tv=modo,
+                     tv_constante=int(_num(p["tv_constante"], 3)), t_inicio=int(_num(p["t_inicio"], 5)))
+    obra = Obra(nombre=str(p["nombre"] or ""), parametros=par)
+    obra.lluvia = _leer_lluvia(wb, p, par.duracion_lluvia)
+
+    ws = _hoja(wb, "Nodos")
+    if ws is None:
+        raise ErrorPlanilla("Falta la hoja 'Nodos'")
+    enc, filas = _filas(ws)
+    idx = {}
+    for clave, titulo, alias in COLUMNAS_NODOS:
+        for nombre in [_norm(titulo), _norm(clave)] + alias:
+            if nombre in enc:
+                idx[clave] = enc.index(nombre)
+                break
+    if "nodo" not in idx:
+        raise ErrorPlanilla("La hoja 'Nodos' no tiene la columna 'Nodo'")
+
+    def val(fila, clave):
+        k = idx.get(clave)
+        return fila[k] if k is not None and k < len(fila) else None
+
+    for num_fila, fila in enumerate(filas, start=2):
+        try:
+            nid = int(_num(val(fila, "nodo")))
+        except (ErrorPlanilla, TypeError):
+            raise ErrorPlanilla(f"Nodos, fila {num_fila}: número de nodo inválido")
+        try:
+            nodo = _nodo_desde_fila(nid, lambda c: val(fila, c), par, p)
+        except ErrorPlanilla as e:
+            raise ErrorPlanilla(f"Nodos, nodo {nid}: {e}")
+        if nid in obra.nodos:
+            raise ErrorPlanilla(f"El nodo {nid} está repetido en la hoja 'Nodos'")
+        obra.agregar(nodo)
+
+    _leer_conexiones(wb, obra)
+    _leer_isocronas(wb, obra)
+    return obra
+
+
+def _nodo_desde_fila(nid, val, par: Parametros, p) -> Nodo:
+    tipo = str(val("tipo") or "C").strip().upper()[:1]
+    presion = _norm(val("presion")) in ("s", "si", "true", "1", "x")
+    pend = _num(val("pendiente"))
+    seccion = SeccionSpec(
+        tipo=tipo,
+        nc=int(_num(val("nc"), 1)),
+        n=_num(val("n"), 0.013),
+        pendiente=pend / 1000 if pend else None,
+        diametro=_num(val("diametro")) or None,
+        base=_num(val("base")) or None,
+        tirante=_num(val("tirante")) or None,
+        talud=_num(val("talud")),
+        presion=presion,
+        diametro_min=_num(p["diametro_min"], 0.0),
+        paso_comercial=_num(p["paso_comercial"], 0.1),
+        h1=_num(val("h1")),
+    )
+    if seccion.tipo == "T" and seccion.talud == 0:
+        seccion.talud = None
+    iso = []
+    tc, area, c = _num(val("tc")), _num(val("area")), _num(val("c"))
+    if tc is not None or area is not None:
+        t0 = int(_num(val("t_inicio"), par.t_inicio))
+        tc = int(tc if tc is not None else t0 + 1)
+        c = c if c is not None else 0.0
+        if tc <= t0:
+            iso = [Isocrona(tc, area or 0.0, c)]
+        else:
+            iso = [Isocrona(t0, 0.0, c), Isocrona(tc, area or 0.0, c)]
+    return Nodo(id=nid, longitud=_num(val("longitud"), 0.0), isocronas=iso, seccion=seccion,
+                conducto=str(val("conducto") or ""), cuenca=str(val("cuenca") or ""),
+                tramo=str(val("tramo") or ""))
+
+
+def _leer_conexiones(wb, obra: Obra):
+    ws = _hoja(wb, "Conexiones")
+    if ws is None:
+        return
+    _, filas = _filas(ws)
+    for fila in filas:
+        if fila[0] in (None, ""):
+            continue
+        nid = int(_num(fila[0]))
+        if nid not in obra.nodos:
+            raise ErrorPlanilla(f"Conexiones: el nodo {nid} no está en la hoja 'Nodos'")
+        ant = []
+        for x in fila[1:]:
+            if x in (None, "", 0):
+                continue
+            for parte in str(x).replace(";", ",").split(","):  # admite "1, 2" en una celda
+                if parte.strip():
+                    ant.append(int(_num(parte)))
+        obra.nodos[nid].anteriores = ant
+
+
+def _leer_isocronas(wb, obra: Obra):
+    ws = _hoja(wb, "Isocronas")
+    if ws is None:
+        return
+    _, filas = _filas(ws)
+    nuevas: dict[int, list[Isocrona]] = {}
+    for fila in filas:
+        if fila[0] in (None, ""):
+            continue
+        nid = int(_num(fila[0]))
+        if nid not in obra.nodos:
+            raise ErrorPlanilla(f"Isocronas: el nodo {nid} no está en la hoja 'Nodos'")
+        nuevas.setdefault(nid, []).append(Isocrona(int(_num(fila[1])), _num(fila[2], 0.0), _num(fila[3], 0.0)))
+    for nid, iso in nuevas.items():
+        obra.nodos[nid].isocronas = sorted(iso, key=lambda x: x.t)
+
+
+def _leer_lluvia(wb, p, dllv) -> CurvaIDF:
+    ws = _hoja(wb, "Lluvia")
+    if ws is not None:
+        enc, filas = _filas(ws)
+        titulos = next((list(r) for r in ws.iter_rows(values_only=True)
+                        if any(isinstance(x, str) and x.strip() for x in r)), [])
+        cols = [k for k in range(1, len(enc)) if enc[k]]
+        if cols:
+            k = cols[0]
+            if p.get("recurrencia") not in (None, ""):
+                buscado = _norm(p["recurrencia"])
+                cand = [c for c in cols if buscado in enc[c] or enc[c].endswith(buscado)]
+                if not cand:
+                    raise ErrorPlanilla(f"La hoja 'Lluvia' no tiene la columna de recurrencia {p['recurrencia']!r}")
+                k = cand[0]
+            datos = [(int(_num(f[0])), _num(f[k])) for f in filas
+                     if isinstance(f[0], (int, float)) and k < len(f) and f[k] is not None]
+            datos.sort()
+            if datos and datos[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(datos, datos[1:])):
+                return CurvaIDF.desde_tabla([i for _, i in datos], nombre=str(titulos[k] or ""))
+            raise ErrorPlanilla("La hoja 'Lluvia' debe tener duraciones 1, 2, 3, ... minutos sin saltos")
+    a, b, c = _num(p["lluvia_a"]), _num(p["lluvia_b"]), _num(p["lluvia_c"], 0.0)
+    if a is None or b is None:
+        raise ErrorPlanilla("No hay hoja 'Lluvia' ni fórmula de lluvia en la hoja 'Obra'")
+    return CurvaIDF.desde_formula(a, b, c, duracion_max=dllv)
+
+
+# ---------------------------------------------------------------------------
+# Escritura
+# ---------------------------------------------------------------------------
+
+_TITULO = Font(bold=True, color="FFFFFF")
+_RELLENO = PatternFill("solid", fgColor="1F4E78")
+_BORDE = Border(bottom=Side(style="thin", color="999999"))
+
+
+def _encabezado(ws, titulos, fila=1):
+    for k, t in enumerate(titulos, start=1):
+        c = ws.cell(row=fila, column=k, value=t)
+        c.font, c.fill, c.border = _TITULO, _RELLENO, _BORDE
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.column_dimensions[get_column_letter(k)].width = max(10, min(28, len(str(t)) + 3))
+    ws.row_dimensions[fila].height = 32
+    ws.freeze_panes = f"B{fila + 1}"
+
+
+def _es_simple(nodo: Nodo) -> bool:
+    """Subcuenca que se puede cargar como T inicio / Tc / A / C en la hoja Nodos."""
+    i = nodo.isocronas
+    return len(i) == 2 and i[0].area == 0 and i[0].c == i[1].c and i[0].t < i[1].t
+
+
+def escribir_obra(obra: Obra, path) -> None:
+    """Planilla de entrada (sirve de plantilla y para migrar obras viejas)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Obra"
+    par = obra.parametros
+    seccion0 = next(iter(obra.nodos.values())).seccion if obra.nodos else SeccionSpec()
+    valores = {
+        "nombre": obra.nombre, "modo_tv": par.modo_tv, "tv_constante": par.tv_constante,
+        "duracion_lluvia": par.duracion_lluvia, "t_inicio": par.t_inicio,
+        "diametro_min": seccion0.diametro_min, "paso_comercial": seccion0.paso_comercial,
+        "recurrencia": "", "lluvia_a": None, "lluvia_b": None, "lluvia_c": None,
+    }
+    coef = obra.lluvia.coeficientes if obra.lluvia else None
+    if coef:
+        valores.update(lluvia_a=coef[0], lluvia_b=coef[1], lluvia_c=coef[2])
+    _encabezado(ws, ["Parámetro", "Valor"])
+    ws.column_dimensions["A"].width = 44
+    ws.column_dimensions["B"].width = 30
+    for clave, titulo, _ in PARAMETROS_OBRA:
+        ws.append([titulo, valores.get(clave)])
+    ws.append([])
+    ws.append(["Fórmula de la lluvia (texto)", obra.lluvia.formula if obra.lluvia else ""])
+
+    ws = wb.create_sheet("Nodos")
+    _encabezado(ws, [t for _, t, _ in COLUMNAS_NODOS])
+    complejos = []
+    for nodo in obra.nodos.values():
+        s = nodo.seccion
+        if _es_simple(nodo) and nodo.isocronas:
+            t0, t1 = nodo.isocronas
+            simple = [t0.t, t1.t, t1.area, t1.c]
+        else:
+            simple = [None] * 4
+            if nodo.isocronas:
+                complejos.append(nodo)
+        ws.append([
+            nodo.id, nodo.conducto, nodo.cuenca, nodo.tramo, nodo.longitud, *simple,
+            s.tipo, s.nc, s.n,
+            round(s.pendiente * 1000, 6) if s.pendiente else None,
+            s.diametro or None, s.base or None, s.tirante or None, s.talud if s.talud else None,
+            s.h1 or None, "S" if s.presion else None,
+        ])
+
+    ws = wb.create_sheet("Conexiones")
+    maxa = max([len(n.anteriores) for n in obra.nodos.values()] + [3])
+    _encabezado(ws, ["Nodo"] + ["Recibe"] * maxa)
+    for nodo in obra.nodos.values():
+        ws.append([nodo.id] + nodo.anteriores)
+
+    if complejos:
+        ws = wb.create_sheet("Isocronas")
+        _encabezado(ws, ["Nodo", "T (min)", "A (ha)", "C"])
+        for nodo in complejos:
+            for p in nodo.isocronas:
+                ws.append([nodo.id, p.t, p.area, p.c])
+
+    if obra.lluvia is not None and not coef:
+        ws = wb.create_sheet("Lluvia")
+        nombre = obra.lluvia.nombre or "I (mm/h)"
+        _encabezado(ws, ["d (min)", nombre])
+        for d, i in enumerate(obra.lluvia.valores, start=1):
+            ws.append([d, round(float(i), 4)])
+    wb.save(path)
+
+
+def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> None:
+    from ..core.red import orden_de_calculo
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resultados"
+    ws.append([f"OBRA: {obra.nombre}"])
+    ws.append([f"DESAGÜES PLUVIALES - MÉTODO RACIONAL (hidrogramas).  Lluvia: {obra.lluvia.formula or obra.lluvia.nombre}"
+               f"   Tiempo de viaje: {obra.parametros.modo_tv}"
+               + (f" = {obra.parametros.tv_constante} min" if obra.parametros.modo_tv == MODO_TV_CONSTANTE else "")])
+    ws["A1"].font = Font(bold=True, size=13)
+    titulos = ["Nodo", "Conducto", "Cuenca", "Tramo", "Recibe de", "A acum. (ha)", "Qmáx (m³/s)", "T Qmáx (min)",
+               "Long. (m)", "Pend. (‰)", "n", "Tipo", "N°", "D / B (m)", "H1 (m)", "Talud m", "Tirante (m)",
+               "V (m/s)", "A presión", "Q sumidero (l/s)", "Retardo TR (min)", "Avisos"]
+    _encabezado(ws, titulos, fila=4)
+    orden = orden_de_calculo(obra)
+    for nid in orden:
+        nodo, r = obra.nodos[nid], res_h[nid]
+        h = r.hidraulica
+        ws.append([
+            nid, nodo.conducto, nodo.cuenca, nodo.tramo, ", ".join(map(str, nodo.anteriores)),
+            round(r.area_acumulada, 4), round(r.q_max, 4), r.t_q_max, nodo.longitud,
+            round(h.pendiente * 1000, 4) if h else None, h.n if h else None, h.tipo if h else None,
+            h.nc if h else None, round(h.dimension, 3) if h else None, h.h1 if h else None,
+            round(h.talud, 3) if h and h.tipo == "T" else None, round(h.tirante, 3) if h else None,
+            round(h.velocidad, 3) if h else None, ("SÍ" if h.presion else "") if h else None,
+            round(r.q_sumidero, 2), r.tr, "; ".join(r.avisos),
+        ])
+    ws.column_dimensions["V"].width = 50
+
+    if res_c is not None:
+        ws = wb.create_sheet("Clásico")
+        _encabezado(ws, ["Nodo", "A acum. (ha)", "C equivalente", "Tc (min)", "I (mm/h)", "Q (m³/s)",
+                         "Tipo", "D / B (m)", "Tirante (m)", "V (m/s)", "Tv (min)", "Avisos"])
+        for nid in orden:
+            r = res_c[nid]
+            h = r.hidraulica
+            ws.append([nid, round(r.area, 4), round(r.c_equivalente, 4), r.tc, round(r.intensidad, 2),
+                       round(r.q, 4), h.tipo if h else None, round(h.dimension, 3) if h else None,
+                       round(h.tirante, 3) if h else None, round(h.velocidad, 3) if h else None, r.tv,
+                       "; ".join(r.avisos)])
+        ws = wb.create_sheet("Comparación")
+        _encabezado(ws, ["Nodo", "Q hidrograma (m³/s)", "T (min)", "Q clásico (m³/s)", "Tc (min)", "Diferencia (%)"])
+        for nid in orden:
+            qh, qc = res_h[nid].q_max, res_c[nid].q
+            ws.append([nid, round(qh, 4), res_h[nid].t_q_max, round(qc, 4), res_c[nid].tc,
+                       round((qh - qc) / qc * 100, 1) if qc else None])
+
+    ws = wb.create_sheet("Hidrogramas")
+    _encabezado(ws, ["t (min)", "I (mm/h)"] + [f"Q nodo {nid} (m³/s)" for nid in orden])
+    dllv = obra.parametros.duracion_lluvia
+    for t in range(dllv):
+        ws.append([t + 1, round(float(obra.lluvia.valores[t]), 3)] + [round(float(res_h[nid].q[t]), 5) for nid in orden])
+    wb.save(path)
+
+
+def plantilla_ejemplo() -> Obra:
+    """Ejemplo de Libro1.xlsx (6 nodos) para usar de plantilla."""
+    tc_a = {1: (8, 0.5), 2: (15, 1.0), 3: (7, 0.25), 4: (25, 2.0), 5: (15, 1.0), 6: (20, 1.5)}
+    ant = {1: [], 2: [], 3: [1, 2], 4: [3], 5: [], 6: [4, 5]}
+    tramo = {1: "1-3", 2: "2-3", 3: "3-4", 4: "4-6", 5: "5-6", 6: "6-desc."}
+    obra = Obra(nombre="Ejemplo (Libro1)", lluvia=CurvaIDF.desde_formula(343, -0.481, 12, nombre="R=2 años"))
+    for i, (tc, a) in tc_a.items():
+        obra.agregar(Nodo(i, 100.0, [Isocrona(5, 0.0, 0.6), Isocrona(tc, a, 0.6)], ant[i],
+                          SeccionSpec("C", 1, 0.013, pendiente=0.002), tramo=tramo[i]))
+    return obra
