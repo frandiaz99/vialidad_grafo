@@ -1,0 +1,145 @@
+"""Método racional por hidrogramas (isócronas): port de RCNL11/RCNL12.FOR.
+
+Para cada nodo, en orden de aguas arriba hacia aguas abajo:
+
+1. Arma AC(t) = C * A(t) de su subcuenca propia, minuto a minuto
+   (t = 1..DLLV), interpolando las isócronas.
+2. Suma el AC de cada nodo anterior desplazado en su tiempo de retardo TR:
+   AC(t) += AC_anterior(t - TR_anterior).
+3. Q(t) = AC(t) * I(t) / 360 y toma el máximo sobre t: Qmáx y T(Qmáx).
+   Nunca es menor que el mayor Qmáx de los anteriores.
+4. Dimensiona el conducto para Qmáx y obtiene la velocidad V.
+5. Retardo del tramo: TR = redondeo((L/V + SDIF)/60) minutos. La diferencia de
+   redondeo (DIF, en segundos) del anterior de mayor caudal se arrastra (SDIF).
+6. Caudal del sumidero: máximo de C*A(t)*I(t) de la subcuenca propia, en l/s.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .hidraulica import ErrorHidraulico, ResultadoHidraulico, dimensionar
+from .modelo import MODO_TV_CONSTANTE, Nodo, Obra
+from .red import orden_de_calculo
+
+
+@dataclass
+class ResultadoNodo:
+    id: int
+    q_max: float  # m3/s para dimensionar el conducto (QTMX)
+    t_q_max: int  # min, duración crítica (MIX)
+    ac: np.ndarray  # C*A acumulado (ha) por minuto, índice t-1
+    q: np.ndarray  # Q(t) m3/s
+    tr: int = 0  # retardo del tramo, min
+    dif: float = 0.0  # resto del redondeo del retardo, s
+    sdif: float = 0.0  # resto arrastrado desde aguas arriba, s
+    q_sumidero: float = 0.0  # l/s, sólo subcuenca propia
+    area_acumulada: float = 0.0  # ha
+    hidraulica: ResultadoHidraulico | None = None
+    avisos: list[str] = field(default_factory=list)
+
+
+def ac_propio(nodo: Nodo, intensidad: np.ndarray, dllv: int) -> tuple[np.ndarray, float]:
+    """AC(t) de la subcuenca propia y QMX (máx. de AC*I, sin dividir por 360)."""
+    ac = np.zeros(dllv)
+    puntos = []
+    for p in nodo.isocronas:
+        if p.t <= 0:
+            break  # el original corta en el primer T = 0
+        puntos.append((int(p.t), float(p.area), float(p.c)))
+    if not puntos:
+        return ac, 0.0
+    if puntos[0][0] != 1:
+        puntos.insert(0, (1, 0.0, 0.0))
+    if len(puntos) == 1:  # un único punto en t = 1: área total desde el inicio
+        _, a, c = puntos[0]
+        ac[:] = a * c
+        return ac, a * c * intensidad[0]
+    qmx = 0.0
+    for (t1, a1, _), (t2, a2, c) in zip(puntos, puntos[1:]):
+        for t in range(t1, t2 + 1):
+            if t > dllv:
+                return ac, qmx
+            a = a2 if t2 == t1 else (a2 - a1) / (t2 - t1) * (t - t1) + a1
+            ac[t - 1] = a * c
+            qmx = max(qmx, ac[t - 1] * intensidad[t - 1])
+            if t >= dllv:
+                return ac, qmx
+    ac[t2:] = ac[t2 - 1]
+    return ac, qmx
+
+
+def calcular(obra: Obra) -> dict[int, ResultadoNodo]:
+    par = obra.parametros
+    dllv = par.duracion_lluvia
+    if obra.lluvia is None:
+        raise ValueError("La obra no tiene curva de lluvia")
+    if obra.lluvia.duracion_max < dllv:
+        raise ValueError(f"La curva de lluvia tiene {obra.lluvia.duracion_max} min y se pidieron {dllv}")
+    intensidad = np.asarray(obra.lluvia.valores[:dllv], dtype=float)
+    legacy = par.redondeo_legacy
+
+    res: dict[int, ResultadoNodo] = {}
+    guardado: dict[int, tuple[np.ndarray, float]] = {}  # lo que el original escribía en TMP
+
+    for nid in orden_de_calculo(obra):
+        nodo = obra.nodos[nid]
+        ac, qmx = ac_propio(nodo, intensidad, dllv)
+        area = nodo.area_propia
+
+        qtm, dif_sel = 0.0, 0.0
+        for p in nodo.anteriores:
+            rp = res[p]
+            aux, q_guardado = guardado[p]
+            if q_guardado > qtm:
+                dif_sel = rp.dif
+                qtm = q_guardado
+            tr = rp.tr
+            if tr < dllv:
+                ac[tr:] += aux[: dllv - tr]
+            area += rp.area_acumulada
+        sdif = dif_sel
+
+        q = ac * intensidad / 360.0
+        mix = int(np.argmax(q)) + 1 if q.max() > 0 else 0
+        qtmx = float(q.max()) if q.size else 0.0
+        if qtmx < qtm:
+            qtmx = qtm
+
+        r = ResultadoNodo(id=nid, q_max=qtmx, t_q_max=mix, ac=ac, q=q, sdif=sdif,
+                          q_sumidero=qmx / 0.36, area_acumulada=area)
+
+        v = 0.0
+        if qtmx > 0:
+            try:
+                r.hidraulica = dimensionar(qtmx, nodo.seccion)
+                v = r.hidraulica.velocidad
+            except ErrorHidraulico as e:
+                r.avisos.append(f"Hidráulica: {e}")
+
+        if par.modo_tv == MODO_TV_CONSTANTE:
+            r.tr, r.dif = int(par.tv_constante), 0.0
+        elif v > 0:
+            trr = (nodo.longitud / v + sdif) / 60.0
+            r.tr = int(trr + 0.5)  # INT de Fortran: trunca hacia cero
+            r.dif = (trr - r.tr) * 60.0
+        else:
+            r.tr, r.dif = 0, 0.0
+            if qtmx > 0:
+                r.avisos.append("Sin velocidad: se toma retardo 0")
+
+        if legacy:
+            guardado[nid] = (_redondeo_fortran(ac), float(_redondeo_fortran(qtmx)))
+            r.dif = float(_redondeo_fortran(r.dif))
+        else:
+            guardado[nid] = (ac, qtmx)
+        res[nid] = r
+    return res
+
+
+def _redondeo_fortran(x):
+    """Redondeo a 2 decimales como la edición F8.2 de Fortran (mitad lejos del cero)."""
+    x = np.asarray(x, dtype=float)
+    return np.sign(x) * np.floor(np.abs(x) * 100 + 0.5) / 100
