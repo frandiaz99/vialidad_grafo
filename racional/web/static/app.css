@@ -42,6 +42,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
 button, .boton {
   font: inherit; padding: 6px 12px; border: 1px solid var(--borde); border-radius: 6px;
@@ -65,7 +66,7 @@ input, select { font: inherit; color: var(--texto); background: var(--panel); bo
 .pestanas button { border-radius: 6px 6px 0 0; border-bottom: none; background: transparent; }
 .pestanas button.activa { background: var(--panel); border-color: var(--borde); font-weight: 600; }
 main { padding: 0 16px 24px; }
-.tab { display: none; background: var(--panel); border: 1px solid var(--borde); border-radius: 0 6px 6px 6px; padding: 12px; }
+.tab { display: none; background: var(--panel); border: 1px solid var(--borde); border-radius: 0 6px 6px 6px; padding: 18px 16px 16px; }
 .tab.activa { display: block; }
 
 .tabla-cont { overflow-x: auto; max-height: 68vh; overflow-y: auto; border: 1px solid var(--borde); border-radius: 4px; margin-bottom: 10px; }
@@ -130,7 +131,8 @@ fieldset label input, fieldset label select { width: 180px; }
 .opcion .detalle { color: var(--suave); font-size: 13px; }
 
 /* filtro de nodos y selectores */
-.filtro { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 0 0 10px; margin-bottom: 10px; border-bottom: 1px solid var(--borde); }
+.filtro { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; margin-bottom: 16px;
+  border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); }
 .filtro .etiqueta { font-weight: 600; }
 .f-texto { width: 170px; }
 .f-arriba { display: inline-flex; gap: 6px; align-items: center; }

@@ -70,3 +70,25 @@ def test_planilla_con_conexiones_en_una_celda_e_isocronas(tmp_path):
     assert obra.nodos[1].isocronas[0].t == 5  # tiempo de entrada por defecto
     res = hidrograma.calcular(obra)
     assert res[3].q_max >= res[1].q_max
+
+
+def test_hoja_resultados_con_formato_mur(tmp_path):
+    """La hoja Resultados sigue las columnas de la hoja MUR de Libro1 y reproduce sus valores."""
+    from tests.test_libro1 import obra as obra_libro1
+
+    obra = obra_libro1(1.0)
+    excel.escribir_resultados(obra, hidrograma.calcular(obra), None, tmp_path / "r.xlsx")
+    ws = load_workbook(tmp_path / "r.xlsx")["Resultados"]
+    encabezado = [c.value for c in ws[4]]
+    assert encabezado[:17] == excel.MUR_COLUMNAS
+    assert ws["K3"].value == "Secciones"
+    mur = {  # Nodo: (T, A, C, Qmáx, TQmáx, Tipo, B, V, H) de la hoja MUR
+        1: (8, 0.5, 0.6, 0.10, 8, "c", 0.4, 0.84, 0.34), 3: (7, 1.75, 0.6, 0.24, 15, "c", 0.6, 1.09, 0.43),
+        6: (20, 6.25, 0.6, 0.66, 20, "c", 0.9, 1.42, 0.62),
+    }
+    filas = {r[0]: r for r in ws.iter_rows(min_row=5, values_only=True)}
+    for nodo, (t, a, c, q, tq, tipo, b, v, h) in mur.items():
+        f = filas[nodo]
+        assert (f[2], f[3], f[4]) == (t, pytest.approx(a), c)
+        assert (round(f[5], 2), f[6], f[10], f[12]) == (q, tq, tipo, b)
+        assert (round(f[15], 2), round(f[16], 2)) == (v, h)

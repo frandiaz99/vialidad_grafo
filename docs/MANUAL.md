@@ -257,7 +257,7 @@ celda ("1, 2").
 
 | Hoja | Contenido | Método |
 |---|---|---|
-| `Resultados` | Por nodo: A acumulada, Qmáx, T Qmáx, pendiente, n, sección, tirante, V, presión, sumidero (l/s), retardo y su origen, avisos. Arriba, los avisos de la obra. Formato de la planilla del sistema antiguo | Variable en el tiempo |
+| `Resultados` | **Formato de la hoja MUR** (planilla PLR del sistema antiguo): Nodo, Tramo, T (Tc propio), A (acumulada), C, Qmáx, TQmáx, Long., Pend. (x1000), n Manning, Secciones (Tipo, N°, B o D, H1, talud), V, H (tirante). A la derecha, columnas adicionales: conducto, cuenca, recibe de, sumidero (l/s), retardo y su origen, presión, avisos. Arriba, la lluvia y los avisos de la obra | Variable en el tiempo |
 | `Clásico` | A acumulada, C equivalente, Tc, I(Tc), Q, sección, Tv y su origen | Áreas fijas |
 | `Comparación` | Q de los dos métodos y diferencia en % | Ambos |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
@@ -388,7 +388,7 @@ Qué es fijo y qué varía con el tiempo en la entrada:
 
 | Hoja | Pantalla | Qué muestra | ¿Fijo o en el tiempo? |
 |---|---|---|---|
-| `Resultados` | Pestaña Resultados, bloque "Método variable en el tiempo" | A acum., Qmáx, T Qmáx, sección, tirante, V, pendiente, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
+| `Resultados` | Pestaña Resultados, vista **Completo** (mismas columnas, formato MUR) | T, A acum., C, Qmáx, TQmáx, Long., pendiente, n, sección, V, tirante, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
 | `Clásico` | Pestaña Resultados, bloque "Método de áreas fijas" | A acum., C equivalente, Tc, I(Tc), Q, sección, Tv | Todo fijo |
 | `Comparación` | Columna **Dif. %** | Q de los dos métodos y su diferencia | — |
 | `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) y el punto del método de áreas fijas |
