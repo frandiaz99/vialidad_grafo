@@ -21,9 +21,8 @@ import math
 from dataclasses import dataclass, replace
 from typing import Callable
 
-PHI_QMAX = 1.00507815  # llenado de caudal máximo (h = 0.938 D)
-K_QMAX = 0.33528  # Q = K * D^(8/3) * S^0.5 / n  con phi = PHI_QMAX
-K_VMAX = 0.43811  # V = K * D^(2/3) * S^0.5 / n  con phi = PHI_QMAX
+from .constantes import K_PRESION, K_QMAX, K_VMAX, PHI_QMAX  # noqa: F401  (PHI_QMAX se re-exporta)
+
 TIPOS = ("C", "R", "T")
 
 
@@ -143,7 +142,7 @@ def _circular(q: float, spec: SeccionSpec) -> dict:
             return dict(diametro=d, pendiente=s, phi=phi, velocidad=_v_circ(d, phi, s, n),
                         tirante=_tirante_circ(d, phi), presion=False, incognita="verificación")
         v = 4 * q / (math.pi * d**2)
-        s_p = 10.294 * (n * q) ** 2 / d**5.333
+        s_p = K_PRESION * (n * q) ** 2 / d**5.333
         return dict(diametro=d, pendiente=s_p, phi=0.0, velocidad=v, tirante=d, presion=True,
                     incognita="verificación")
     if d and not s:

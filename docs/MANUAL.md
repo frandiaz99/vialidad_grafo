@@ -54,7 +54,7 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 | Pestaña | Contenido |
 |---|---|
 | Datos | Tabla editable de nodos. La celda punteada es la incógnita. El botón ⋯ edita varias isócronas |
-| Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo |
+| Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo y el recuadro de constantes del cálculo (solo lectura) |
 | Resultados | Método variable en el tiempo y método de áreas fijas lado a lado, con la diferencia en %. Clic en una fila → hidrograma |
 | Hidrograma | Curva Q(t) del nodo, con el máximo marcado y el punto del método de áreas fijas |
 
@@ -108,10 +108,17 @@ La obra en edición se guarda en el navegador y se recupera al volver a abrir la
 
 ### 3.4 Tiempo de viaje en los caños
 
-| Modo | Tiempo de viaje |
-|---|---|
-| `L/V` (como el sistema antiguo) | Largo / velocidad del conducto dimensionado, redondeado a minutos. Lo que se pierde al redondear se arrastra al nodo siguiente |
-| `constante` | El mismo valor para todos los tramos (por ejemplo, 3 min) |
+El tiempo de viaje de cada tramo se decide en este orden (gana el primero que esté cargado):
+
+| Prioridad | Dato | Tiempo de viaje |
+|---|---|---|
+| 1 | **Tv fijo (min)** del nodo | Ese valor, tal cual |
+| 2 | **V fija (m/s)** del nodo | Largo / V fija, redondeado a minutos, con el arrastre del redondeo. Equivale a la columna Vesc de `Libro1.xlsx` |
+| 3 | Modo de la obra `constante` | El mismo valor para todos los tramos (por ejemplo, 3 min) |
+| 4 | Modo de la obra `L/V` (como el sistema antiguo) | Largo / velocidad del conducto dimensionado, redondeado a minutos. Lo que se pierde al redondear se arrastra al nodo siguiente |
+
+La columna "Origen del retardo" de los resultados indica cuál se usó. En pantalla, el retardo impuesto
+se marca con `*`.
 
 ### 3.5 Conductos
 
@@ -136,6 +143,43 @@ El cálculo no se detiene por un nodo con problemas: ese nodo queda con un aviso
 - **Faltan datos o no hay solución hidráulica:** el nodo no se dimensiona y se toma retardo 0.
 - **Tc mayor que la duración de lluvia disponible:** se avisa en el método de áreas fijas.
 
+### 3.7 Valores por defecto (siempre con aviso)
+
+Todos los datos del proyecto vienen del Excel o de la pantalla. Si una celda queda vacía, se usa un
+valor por defecto y **se avisa**, para que nunca se calcule con un dato que nadie cargó sin saberlo:
+
+| Celda vacía | Valor usado | Dónde se ve el aviso |
+|---|---|---|
+| Parámetros de la hoja `Obra` (tiempo de viaje, Tv constante, duración, tiempo de entrada, diámetro mínimo, paso comercial) | Los de la tabla de la hoja `Obra` (punto 4) | Fila "Avisos de la obra" en `Resultados`, consola y mensaje en pantalla |
+| Sin hoja `Lluvia` ni fórmula | 343; −0,481; 12 | Igual que la anterior |
+| n de Manning | 0,013 | Columna "Avisos" del nodo |
+| N° de conductos | 1 | Columna "Avisos" del nodo |
+| Tipo | C (circular) | Columna "Avisos" del nodo |
+| C, con área cargada | 0: **la subcuenca no aporta caudal** | Columna "Avisos" del nodo |
+| T inicio de un nodo | El tiempo de entrada de la obra | Sin aviso: es el uso previsto de ese parámetro |
+
+En la pantalla, las celdas vacías muestran en gris el valor que se va a usar. Las obras importadas del
+sistema antiguo traen todos los valores, así que no generan avisos.
+
+### 3.8 Constantes del cálculo (no editables)
+
+Estas constantes no son datos del proyecto: salen de las unidades y de la geometría. Son las mismas
+que tenía el código Fortran del sistema antiguo. Se muestran como información en la hoja `Obra` (en
+gris) y en la pestaña "Lluvia y parámetros", pero **no se leen**: modificarlas en el Excel no cambia el
+cálculo.
+
+| Constante | Valor | Origen |
+|---|---|---|
+| Conversión a m³/s | 360 | Q = C·A·I / 360 con A en ha e I en mm/h |
+| Conversión a l/s (sumidero) | 0,36 | La misma conversión, en litros por segundo |
+| Ángulo de llenado de caudal máximo | 1,00507815 rad | Un caño circular conduce el máximo con tirante 0,938·D |
+| Coeficiente de caudal a llenado máximo | 0,33528 | Manning con ese llenado |
+| Coeficiente de velocidad a llenado máximo | 0,43811 | Manning con ese llenado |
+| Coeficiente de caño a presión | 10,294 | Manning a caño lleno (4^(10/3)/π²) |
+| Paso de tiempo | 1 min | Q(t) se calcula minuto a minuto |
+
+Están definidas en `racional/core/constantes.py`.
+
 ## 4. Planilla Excel nueva
 
 Se puede generar con `python -m racional plantilla obra.xlsx`. Los nombres de hojas y columnas no
@@ -155,6 +199,8 @@ distinguen mayúsculas ni acentos.
 | Recurrencia (columna de la hoja Lluvia) | primera columna |
 | Fórmula lluvia a, b, c | 343; −0,481; 12 (se usa si no hay hoja `Lluvia`) |
 
+Debajo de los parámetros hay un bloque gris **"Constantes del cálculo"** que es solo informativo (punto 3.8).
+
 ### Hoja `Nodos` (una fila por nodo)
 
 | Columna | Fija / calculada | Descripción |
@@ -172,6 +218,8 @@ distinguen mayúsculas ni acentos.
 | Pendiente (‰), D (m), B (m), Tirante (m), Talud m | **Vacía = se calcula** | Ver punto 3.5 |
 | H1 (m) | Fija | Solo informativa |
 | A presión (S/N) | Fija | Solo rectangulares con pendiente incógnita |
+| V fija (m/s) | Opcional | Velocidad impuesta del tramo (la columna Vesc de Libro1 se reconoce con ese nombre). Ver punto 3.4 |
+| Tv fijo (min) | Opcional | Tiempo de viaje impuesto del tramo; tiene prioridad sobre V fija |
 
 ### Hoja `Conexiones`
 
@@ -191,8 +239,8 @@ celda ("1, 2").
 
 | Hoja | Contenido | Método |
 |---|---|---|
-| `Resultados` | Por nodo: A acumulada, Qmáx, T Qmáx, pendiente, n, sección, tirante, V, presión, sumidero (l/s), retardo, avisos. Formato de la planilla del sistema antiguo | Variable en el tiempo |
-| `Clásico` | A acumulada, C equivalente, Tc, I(Tc), Q, sección, Tv | Áreas fijas |
+| `Resultados` | Por nodo: A acumulada, Qmáx, T Qmáx, pendiente, n, sección, tirante, V, presión, sumidero (l/s), retardo y su origen, avisos. Arriba, los avisos de la obra. Formato de la planilla del sistema antiguo | Variable en el tiempo |
+| `Clásico` | A acumulada, C equivalente, Tc, I(Tc), Q, sección, Tv y su origen | Áreas fijas |
 | `Comparación` | Q de los dos métodos y diferencia en % | Ambos |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
 
@@ -260,3 +308,70 @@ py -3.12 -m venv .venv
 ```
 
 El `.exe` queda en `dist\Racional.exe`.
+
+## 7. Dónde está cada dato
+
+### 7.1 De `Libro1.xlsx` a la app
+
+**Hoja `Datos` de Libro1**
+
+| Columna de Libro1 | ¿Dato o cálculo? | En la app |
+|---|---|---|
+| Nodo | Dato | Columna **Nodo** (pestaña Datos / hoja `Nodos`) |
+| Tramo | Dato (rótulo) | Columna **Tramo** |
+| T min | Dato: Tc de la subcuenca propia | Columna **Tc (min)** |
+| A ha | Dato: área propia | Columna **A (ha)** |
+| C | Dato | Columna **C** |
+| Long. m | Dato | Columna **Long. (m)** |
+| Vesc. m/s | Dato | Columna **V fija (m/s)** (opcional). Si queda vacía, la velocidad sale del caño dimensionado |
+| TV min | Cálculo (L / V / 60) | **Retardo (min)** en `Resultados` y **Tv** en `Clásico` |
+| Tf min | Cálculo (Tc acumulado) | **Tc** de la hoja `Clásico` y del bloque "Método de áreas fijas" |
+| Af ha | Cálculo (área acumulada) | **A acum. (ha)** |
+| R (años) | Dato | **Recurrencia** en la hoja `Obra` (elige la columna de la hoja `Lluvia`) |
+| I (mm/h) | Cálculo: I(Tc) | **I (mm/h)** en la hoja `Clásico` |
+| Q (m³/s) | Cálculo | **Q** del método de áreas fijas. El resultado principal es **Qmáx** (método variable en el tiempo) |
+
+La app agrega **T inicio** (cuándo empieza a aportar la subcuenca), que Libro1 no tenía.
+
+**Las demás hojas de Libro1**
+
+| Hoja | Qué contenía | En la app |
+|---|---|---|
+| N | Nodo y los nodos que recibe | Hoja **`Conexiones`** o columna **"Recibe de"** |
+| A | Cálculo intermedio del área acumulada | No se carga: se muestra como **A acum.** |
+| Tc | Tci (dato) y Tcf (cálculo) | Tci = columna **Tc**; Tcf = **Tc** del método de áreas fijas |
+| LLUVIA | Tabla d \| R=2 \| R=5 … | Hoja **`Lluvia`** (mismo formato) o fórmula a, b, c de la hoja `Obra` |
+| MUR | Resultados con el formato del sistema antiguo | Hoja **`Resultados`**, pestaña Resultados y PDF. Tipo, N°, n y Pend. pasan a ser **datos** de la hoja `Nodos`; D/B, tirante y V se calculan |
+
+**¿Por qué la app recalcula lo que en Libro1 ya estaba calculado?** Af, Tf, TV, I y Q son fórmulas
+que dependen de los datos. Recalcularlas mantiene todo coherente cuando cambia un dato, y evita
+arrastrar los errores de las fórmulas de Libro1 (el 3er nodo anterior mal tomado y el Tv del tramo
+equivocado; ver `ANOTACIONES.md`).
+
+### 7.2 Planilla de entrada ↔ pantallas
+
+| Hoja | Pantalla | Contenido |
+|---|---|---|
+| `Obra` | Pestaña **Lluvia y parámetros** y el nombre arriba | Parámetros de la obra y constantes informativas |
+| `Nodos` | Pestaña **Datos**, una fila por nodo | Rótulos, Long., subcuenca (T inicio, Tc, A, C), conducto y tiempo de viaje opcional (V fija, Tv fijo) |
+| `Conexiones` | Columna **"Recibe de"** | Nodos que descargan en cada nodo |
+| `Isocronas` | Botón **⋯** de cada fila | Varios puntos T:A:C por nodo |
+| `Lluvia` | Texto "Se usa una tabla de N valores" | Intensidad por minuto y recurrencia |
+
+Cargar el Excel con **Abrir Excel** o editar en pantalla es equivalente. **Guardar Excel** escribe
+estas mismas hojas.
+
+Qué es fijo y qué varía con el tiempo en la entrada:
+- **Fijos:** Nodo, Recibe de, Long., T inicio, Tc, A, C, Tipo, N°, n, H1, V fija, Tv fijo.
+- **Incógnita:** la celda vacía entre Pend., D, B, Tirante y Talud; la calcula la app.
+- **Varía con el tiempo:** con T inicio, Tc y A la app arma la curva A(t), minuto a minuto.
+
+### 7.3 Planilla de resultados ↔ pantallas
+
+| Hoja | Pantalla | Qué muestra | ¿Fijo o en el tiempo? |
+|---|---|---|---|
+| `Resultados` | Pestaña Resultados, bloque "Método variable en el tiempo" | A acum., Qmáx, T Qmáx, sección, tirante, V, pendiente, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
+| `Clásico` | Pestaña Resultados, bloque "Método de áreas fijas" | A acum., C equivalente, Tc, I(Tc), Q, sección, Tv | Todo fijo |
+| `Comparación` | Columna **Dif. %** | Q de los dos métodos y su diferencia | — |
+| `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) y el punto del método de áreas fijas |
+| PDF | Botón **PDF** | Planillas de datos y de resultados | — |

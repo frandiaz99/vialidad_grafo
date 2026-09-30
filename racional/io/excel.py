@@ -22,6 +22,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from ..core.constantes import CONSTANTES
 from ..core.hidraulica import SeccionSpec
 from ..core.lluvia import CurvaIDF
 from ..core.modelo import MODO_TV_CONSTANTE, MODO_TV_LV, Isocrona, Nodo, Obra, Parametros
@@ -58,7 +59,18 @@ COLUMNAS_NODOS = [
     ("talud", "Talud m", ["talud", "m", "taludm"]),
     ("h1", "H1 (m)", ["h1", "h1m"]),
     ("presion", "A presión (S/N)", ["apresion", "presion", "apresionsn"]),
+    ("v_fija", "V fija (m/s)", ["vfija", "vfijams", "vesc", "vescms"]),
+    ("tv_fijo", "Tv fijo (min)", ["tvfijo", "tvfijomin"]),
 ]
+
+# Parámetros de obra que, si faltan, generan un aviso (clave -> texto del valor usado)
+_AVISAR_OBRA = {
+    "modo_tv": "L/V (velocidad del conducto)",
+    "duracion_lluvia": "240 min",
+    "t_inicio": "5 min",
+    "diametro_min": "0 (sin diámetro mínimo)",
+    "paso_comercial": "0,10 m",
+}
 
 PARAMETROS_OBRA = [
     ("nombre", "Nombre de la obra", ""),
@@ -110,6 +122,8 @@ def _filas(ws):
 def leer_obra(path) -> Obra:
     wb = load_workbook(path, data_only=True)
     p = {k: d for k, _, d in PARAMETROS_OBRA}
+    cargados: set[str] = set()
+    titulos = {k: t for k, t, _ in PARAMETROS_OBRA}
     ws = _hoja(wb, "Obra")
     if ws is not None:
         claves = {_norm(t): k for k, t, _ in PARAMETROS_OBRA}
@@ -117,12 +131,24 @@ def leer_obra(path) -> Obra:
         for fila in ws.iter_rows(values_only=True):
             if fila and _norm(fila[0]) in claves and len(fila) > 1 and fila[1] not in (None, ""):
                 p[claves[_norm(fila[0])]] = fila[1]
+                cargados.add(claves[_norm(fila[0])])
 
     modo = MODO_TV_CONSTANTE if _norm(p["modo_tv"]).startswith("const") else MODO_TV_LV
     par = Parametros(duracion_lluvia=int(_num(p["duracion_lluvia"], 240)), modo_tv=modo,
                      tv_constante=int(_num(p["tv_constante"], 3)), t_inicio=int(_num(p["t_inicio"], 5)))
     obra = Obra(nombre=str(p["nombre"] or ""), parametros=par)
+    avisos = obra.avisos
+    for clave, usado in _AVISAR_OBRA.items():
+        if clave not in cargados:
+            avisos.append(f"Obra: '{titulos[clave]}' vacío, se usó {usado}")
+    if modo == MODO_TV_CONSTANTE and "tv_constante" not in cargados:
+        avisos.append(f"Obra: '{titulos['tv_constante']}' vacío, se usó 3 min")
     obra.lluvia = _leer_lluvia(wb, p, par.duracion_lluvia)
+    if _hoja(wb, "Lluvia") is None:
+        faltan = [titulos[k] for k in ("lluvia_a", "lluvia_b", "lluvia_c") if k not in cargados]
+        if faltan:
+            avisos.append(f"Obra: sin hoja 'Lluvia' y sin {', '.join(repr(f) for f in faltan)}; "
+                          f"se usó la curva {obra.lluvia.formula}")
 
     ws = _hoja(wb, "Nodos")
     if ws is None:
@@ -160,13 +186,24 @@ def leer_obra(path) -> Obra:
 
 
 def _nodo_desde_fila(nid, val, par: Parametros, p) -> Nodo:
-    tipo = str(val("tipo") or "C").strip().upper()[:1]
+    avisos = []
+    tipo = str(val("tipo") or "").strip().upper()[:1]
+    if not tipo:
+        tipo = "C"
+        avisos.append("Tipo vacío, se usó C (circular)")
+    nc, n = _num(val("nc")), _num(val("n"))
+    if nc is None:
+        nc = 1
+        avisos.append("N° de conductos vacío, se usó 1")
+    if n is None:
+        n = 0.013
+        avisos.append("n de Manning vacío, se usó 0,013")
     presion = _norm(val("presion")) in ("s", "si", "true", "1", "x")
     pend = _num(val("pendiente"))
     seccion = SeccionSpec(
         tipo=tipo,
-        nc=int(_num(val("nc"), 1)),
-        n=_num(val("n"), 0.013),
+        nc=int(nc),
+        n=n,
         pendiente=pend / 1000 if pend else None,
         diametro=_num(val("diametro")) or None,
         base=_num(val("base")) or None,
@@ -184,14 +221,19 @@ def _nodo_desde_fila(nid, val, par: Parametros, p) -> Nodo:
     if tc is not None or area is not None:
         t0 = int(_num(val("t_inicio"), par.t_inicio))
         tc = int(tc if tc is not None else t0 + 1)
-        c = c if c is not None else 0.0
+        if c is None:
+            c = 0.0
+            if area:
+                avisos.append("C vacío: la subcuenca no aporta caudal")
         if tc <= t0:
             iso = [Isocrona(tc, area or 0.0, c)]
         else:
             iso = [Isocrona(t0, 0.0, c), Isocrona(tc, area or 0.0, c)]
+    tv_fijo = _num(val("tv_fijo"))
     return Nodo(id=nid, longitud=_num(val("longitud"), 0.0), isocronas=iso, seccion=seccion,
                 conducto=str(val("conducto") or ""), cuenca=str(val("cuenca") or ""),
-                tramo=str(val("tramo") or ""))
+                tramo=str(val("tramo") or ""), v_fija=_num(val("v_fija")) or None,
+                tv_fijo=int(round(tv_fijo)) if tv_fijo is not None else None, avisos=avisos)
 
 
 def _leer_conexiones(wb, obra: Obra):
@@ -307,6 +349,16 @@ def escribir_obra(obra: Obra, path) -> None:
         ws.append([titulo, valores.get(clave)])
     ws.append([])
     ws.append(["Fórmula de la lluvia (texto)", obra.lluvia.formula if obra.lluvia else ""])
+    ws.append([])
+    gris = Font(color="808080", italic=True)
+    ws.append(["Constantes del cálculo (solo informativas: no se leen, no modificar)"])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True, color="808080")
+    ws.append(["Constante", "Valor", "Unidad", "Origen"])
+    for nombre, valor, unidad, origen in CONSTANTES:
+        ws.append([nombre, valor, unidad, origen])
+        for col in range(1, 5):
+            ws.cell(row=ws.max_row, column=col).font = gris
+    ws.column_dimensions["D"].width = 80
 
     ws = wb.create_sheet("Nodos")
     _encabezado(ws, [t for _, t, _ in COLUMNAS_NODOS])
@@ -325,7 +377,7 @@ def escribir_obra(obra: Obra, path) -> None:
             s.tipo, s.nc, s.n,
             round(s.pendiente * 1000, 6) if s.pendiente else None,
             s.diametro or None, s.base or None, s.tirante or None, s.talud if s.talud else None,
-            s.h1 or None, "S" if s.presion else None,
+            s.h1 or None, "S" if s.presion else None, nodo.v_fija, nodo.tv_fijo,
         ])
 
     ws = wb.create_sheet("Conexiones")
@@ -361,9 +413,12 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
                f"   Tiempo de viaje: {obra.parametros.modo_tv}"
                + (f" = {obra.parametros.tv_constante} min" if obra.parametros.modo_tv == MODO_TV_CONSTANTE else "")])
     ws["A1"].font = Font(bold=True, size=13)
+    if obra.avisos:
+        ws["A3"] = "Avisos: " + "; ".join(obra.avisos)
+        ws["A3"].font = Font(color="B3261E")
     titulos = ["Nodo", "Conducto", "Cuenca", "Tramo", "Recibe de", "A acum. (ha)", "Qmáx (m³/s)", "T Qmáx (min)",
                "Long. (m)", "Pend. (‰)", "n", "Tipo", "N°", "D / B (m)", "H1 (m)", "Talud m", "Tirante (m)",
-               "V (m/s)", "A presión", "Q sumidero (l/s)", "Retardo TR (min)", "Avisos"]
+               "V (m/s)", "A presión", "Q sumidero (l/s)", "Retardo TR (min)", "Origen del retardo", "Avisos"]
     _encabezado(ws, titulos, fila=4)
     orden = orden_de_calculo(obra)
     for nid in orden:
@@ -376,21 +431,21 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
             h.nc if h else None, round(h.dimension, 3) if h else None, h.h1 if h else None,
             round(h.talud, 3) if h and h.tipo == "T" else None, round(h.tirante, 3) if h else None,
             round(h.velocidad, 3) if h else None, ("SÍ" if h.presion else "") if h else None,
-            round(r.q_sumidero, 2), r.tr, "; ".join(r.avisos),
+            round(r.q_sumidero, 2), r.tr, r.origen_tv, "; ".join(r.avisos),
         ])
-    ws.column_dimensions["V"].width = 50
+    ws.column_dimensions["W"].width = 50
 
     if res_c is not None:
         ws = wb.create_sheet("Clásico")
         _encabezado(ws, ["Nodo", "A acum. (ha)", "C equivalente", "Tc (min)", "I (mm/h)", "Q (m³/s)",
-                         "Tipo", "D / B (m)", "Tirante (m)", "V (m/s)", "Tv (min)", "Avisos"])
+                         "Tipo", "D / B (m)", "Tirante (m)", "V (m/s)", "Tv (min)", "Origen del Tv", "Avisos"])
         for nid in orden:
             r = res_c[nid]
             h = r.hidraulica
             ws.append([nid, round(r.area, 4), round(r.c_equivalente, 4), r.tc, round(r.intensidad, 2),
                        round(r.q, 4), h.tipo if h else None, round(h.dimension, 3) if h else None,
                        round(h.tirante, 3) if h else None, round(h.velocidad, 3) if h else None, r.tv,
-                       "; ".join(r.avisos)])
+                       r.origen_tv, "; ".join(r.avisos)])
         ws = wb.create_sheet("Comparación")
         _encabezado(ws, ["Nodo", "Q hidrograma (m³/s)", "T (min)", "Q clásico (m³/s)", "Tc (min)", "Diferencia (%)"])
         for nid in orden:

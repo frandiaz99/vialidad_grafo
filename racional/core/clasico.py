@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .constantes import CONV_M3S
 from .hidraulica import ErrorHidraulico, ResultadoHidraulico, dimensionar
 from .modelo import MODO_TV_CONSTANTE, Obra
 from .red import orden_de_calculo
@@ -29,6 +30,7 @@ class ResultadoClasico:
     intensidad: float  # mm/h
     q: float  # m3/s
     tv: int = 0  # min, tiempo de viaje del tramo que sale del nodo
+    origen_tv: str = ""
     hidraulica: ResultadoHidraulico | None = None
     avisos: list[str] = field(default_factory=list)
 
@@ -54,8 +56,8 @@ def calcular(obra: Obra) -> dict[int, ResultadoClasico]:
         if tc > obra.lluvia.duracion_max:
             avisos.append(f"Tc = {tc} min supera la curva de lluvia ({obra.lluvia.duracion_max} min)")
         i = obra.lluvia.intensidad(tc) if tc > 0 else 0.0
-        q = ca * i / 360.0
-        r = ResultadoClasico(id=nid, area=area, ca=ca, tc=tc, intensidad=i, q=q, avisos=avisos)
+        q = ca * i / CONV_M3S
+        r = ResultadoClasico(id=nid, area=area, ca=ca, tc=tc, intensidad=i, q=q, avisos=list(nodo.avisos) + avisos)
         v = 0.0
         if q > 0:
             try:
@@ -63,9 +65,14 @@ def calcular(obra: Obra) -> dict[int, ResultadoClasico]:
                 v = r.hidraulica.velocidad
             except ErrorHidraulico as e:
                 r.avisos.append(f"Hidráulica: {e}")
-        if par.modo_tv == MODO_TV_CONSTANTE:
-            r.tv = int(par.tv_constante)
+        # Tiempo de viaje: Tv fijo del tramo > V fija del tramo > modo de la obra
+        if nodo.tv_fijo is not None:
+            r.tv, r.origen_tv = int(nodo.tv_fijo), "Tv fijo"
+        elif nodo.v_fija:
+            r.tv, r.origen_tv = int(math.floor(nodo.longitud / nodo.v_fija / 60.0 + 0.5)), "V fija"
+        elif par.modo_tv == MODO_TV_CONSTANTE:
+            r.tv, r.origen_tv = int(par.tv_constante), "constante"
         elif v > 0:
-            r.tv = int(math.floor(nodo.longitud / v / 60.0 + 0.5))
+            r.tv, r.origen_tv = int(math.floor(nodo.longitud / v / 60.0 + 0.5)), "L/V"
         res[nid] = r
     return res

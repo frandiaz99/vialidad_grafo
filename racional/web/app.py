@@ -41,6 +41,12 @@ def create_app() -> Flask:
     def index():
         return render_template("index.html")
 
+    @app.get("/api/constantes")
+    def constantes():
+        from ..core.constantes import CONSTANTES
+
+        return jsonify([{"nombre": n, "valor": v, "unidad": u, "origen": o} for n, v, u, o in CONSTANTES])
+
     @app.get("/api/plantilla")
     def plantilla():
         return jsonify(json_io.obra_a_dict(excel.plantilla_ejemplo()))

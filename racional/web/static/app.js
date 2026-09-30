@@ -71,8 +71,10 @@ function isoDesdeTexto(t) {
 }
 
 // ---------------------------------------------------------------- tabla de datos
-function inputNum(valor, onchange, cls = "") {
-  return el("input", { type: "number", step: "any", value: valor ?? "", class: cls, onchange: (e) => onchange(num(e.target.value)) });
+function inputNum(valor, onchange, cls = "", placeholder = null) {
+  return el("input", { type: "number", step: "any", value: valor ?? "", class: cls, placeholder,
+    title: placeholder !== null ? `Si queda vacío se usa ${placeholder} (con aviso)` : null,
+    onchange: (e) => onchange(num(e.target.value)) });
 }
 function inputTxt(valor, onchange, cls = "txt") {
   return el("input", { type: "text", value: valor ?? "", class: cls, onchange: (e) => onchange(e.target.value) });
@@ -99,7 +101,7 @@ function filaNodo(n, idx) {
     const actualizar = () => {
       const tini = vals.tini ?? obra.parametros.t_inicio ?? 5;
       if (vals.tc === null && vals.a === null) n.isocronas = [];
-      else n.isocronas = [[tini, 0, vals.c ?? 0], [vals.tc ?? tini + 1, vals.a ?? 0, vals.c ?? 0]];
+      else n.isocronas = [[tini, 0, vals.c], [vals.tc ?? tini + 1, vals.a ?? 0, vals.c]];
       invalidar();
     };
     for (const k of ["tini", "tc", "a", "c"]) td(inputNum(vals[k], (v) => { vals[k] = v; actualizar(); }, "corto"));
@@ -111,8 +113,8 @@ function filaNodo(n, idx) {
   const sel = el("select", { onchange: (e) => { s.tipo = e.target.value; invalidar(); renderDatos(); } },
     ...["C", "R", "T"].map((t) => el("option", { value: t, selected: s.tipo === t }, t)));
   td(sel);
-  td(inputNum(s.nc, (v) => { s.nc = v ?? 1; invalidar(); }, "corto"));
-  td(inputNum(s.n, (v) => { s.n = v; invalidar(); }, "corto"));
+  td(inputNum(s.nc, (v) => { s.nc = v; invalidar(); }, "corto", 1));
+  td(inputNum(s.n, (v) => { s.n = v; invalidar(); }, "corto", 0.013));
   const activos = CAMPOS_SECCION[s.tipo] || [];
   for (const k of ["pendiente", "diametro", "base", "tirante", "talud", "h1"]) {
     const activo = activos.includes(k);
@@ -125,6 +127,8 @@ function filaNodo(n, idx) {
   const chk = el("input", { type: "checkbox", checked: !!s.presion, onchange: (e) => { s.presion = e.target.checked; invalidar(); } });
   chk.disabled = s.tipo !== "R";
   td(chk);
+  td(inputNum(n.v_fija, (v) => { n.v_fija = v; invalidar(); }, "corto"));
+  td(inputNum(n.tv_fijo, (v) => { n.tv_fijo = v; invalidar(); }, "corto"));
 
   td(
     el("button", { title: "Editar isócronas (T:A:C)", onclick: () => {
@@ -165,7 +169,7 @@ function valoresLluvia() {
   const ll = obra.lluvia || {};
   if (ll.coeficientes && ll.coeficientes[0] !== null && ll.coeficientes[1] !== null) {
     const [a, b, c] = ll.coeficientes;
-    return Array.from({ length: obra.parametros.duracion_lluvia }, (_, i) => a * Math.pow(i + 1, b) - (c || 0));
+    return Array.from({ length: obra.parametros.duracion_lluvia || 240 }, (_, i) => a * Math.pow(i + 1, b) - (c || 0));
   }
   return ll.valores || [];
 }
@@ -175,11 +179,12 @@ function enlazarParametros() {
   const on = (sel, f) => $(sel).addEventListener("change", (e) => { f(e.target.value); invalidar(); graficoLluvia(); });
   on("#nombre", (v) => { obra.nombre = v; });
   on("#p-modo", (v) => { p().modo_tv = v; });
-  on("#p-tv", (v) => { p().tv_constante = num(v) ?? 3; });
-  on("#p-dllv", (v) => { p().duracion_lluvia = num(v) ?? 240; });
-  on("#p-tini", (v) => { p().t_inicio = num(v) ?? 5; });
-  on("#p-dmin", (v) => { p().diametro_min = num(v) ?? 0; });
-  on("#p-paso", (v) => { p().paso_comercial = num(v) ?? 0.1; });
+  // vacío = valor por defecto; el servidor avisa cuando lo usa
+  on("#p-tv", (v) => { p().tv_constante = num(v); });
+  on("#p-dllv", (v) => { p().duracion_lluvia = num(v); });
+  on("#p-tini", (v) => { p().t_inicio = num(v); });
+  on("#p-dmin", (v) => { p().diametro_min = num(v); });
+  on("#p-paso", (v) => { p().paso_comercial = num(v); });
   for (const [k, sel] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
     on(sel, (v) => {
       obra.lluvia = obra.lluvia || {};
@@ -247,10 +252,12 @@ function renderResultados() {
     return el("tr", { class: "clic", title: "Ver hidrograma", onclick: () => { $("#sel-nodo").value = r.id; mostrarTab("hidrograma"); graficoHidrograma(); } },
       tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area, 2)),
       tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), el("td", {}, h.tipo || ""), tdn(h.nc ?? ""), tdn(fmt(h.dimension, 2)),
-      tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)), tdn(r.tr), tdn(fmt(r.q_sumidero, 1)),
+      tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
+      el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
+      tdn(fmt(r.q_sumidero, 1)),
       el("td", {}, h.presion ? "SÍ" : ""),
       tdn(fmt(c.q, 3)), tdn(c.tc ?? ""), tdn(dif === null ? "" : dif.toFixed(1)),
-      el("td", { class: "avisos" }, [...(r.avisos || []), ...(c.avisos || [])].join("; ")));
+      el("td", { class: "avisos" }, [...new Set([...(r.avisos || []), ...(c.avisos || [])])].join("; ")));
   }));
   const sel = $("#sel-nodo");
   const actual = sel.value;
@@ -286,7 +293,8 @@ function cargar(o, texto) {
   $("#btn-pdf").disabled = true;
   renderParametros(); renderDatos(); renderResultados();
   guardarLocal();
-  if (texto) mensaje(texto);
+  const av = o.avisos_carga || [];
+  if (texto) mensaje(texto + (av.length ? "\nValores por defecto usados:\n" + av.join("\n") : ""));
 }
 
 async function calcular() {
@@ -298,11 +306,22 @@ async function calcular() {
     renderResultados();
     mostrarTab("resultados");
     const avisos = resultados.nodos.filter((n) => n.avisos.length).length;
-    mensaje(`${resultados.nodos.length} nodos calculados` + (avisos ? ` — ${avisos} con avisos` : ""), false);
+    const obraAv = resultados.avisos_obra || [];
+    mensaje(`${resultados.nodos.length} nodos calculados` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos)` : "") +
+      (obraAv.length ? "\n" + obraAv.join("\n") : ""), false);
   } catch (e) { mensaje(e.message, true); }
 }
 
+async function renderConstantes() {
+  try {
+    const lista = await (await api("/api/constantes")).json();
+    $("#tabla-constantes tbody").replaceChildren(...lista.map((c) =>
+      el("tr", {}, el("td", {}, c.nombre), el("td", { class: "num" }, `${c.valor}${c.unidad ? " " + c.unidad : ""}`), el("td", {}, c.origen))));
+  } catch (_) { /* informativo */ }
+}
+
 function iniciar() {
+  renderConstantes();
   document.querySelectorAll(".pestanas button").forEach((b) => b.addEventListener("click", () => mostrarTab(b.dataset.tab)));
   enlazarParametros();
   $("#sel-nodo").addEventListener("change", graficoHidrograma);
@@ -315,6 +334,7 @@ function iniciar() {
     const ult = obra.nodos[obra.nodos.length - 1];
     const id = Math.max(0, ...obra.nodos.map((n) => n.id || 0)) + 1;
     obra.nodos.push({ id, conducto: "", cuenca: "", tramo: "", longitud: ult ? ult.longitud : 100, anteriores: [], isocronas: [],
+      v_fija: null, tv_fijo: null,
       seccion: ult ? { ...ult.seccion } : { tipo: "C", nc: 1, n: 0.013, pendiente: 2, diametro: null, base: null, tirante: null, talud: null, presion: false, h1: null } });
     invalidar(); renderDatos();
   });

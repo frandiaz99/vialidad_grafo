@@ -94,6 +94,9 @@ dialog { border: 1px solid var(--borde); border-radius: 8px; background: var(--p
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
 dialog label { display: block; margin: 10px 0; }
 .ayuda { max-width: 820px; }
+.constantes { grid-column: 1 / -1; }
+.constantes .tabla td { white-space: normal; font-size: 13px; }
+input::placeholder { color: var(--suave); opacity: .7; }
 
 @media (max-width: 640px) {
   .barra { padding: 8px; }
