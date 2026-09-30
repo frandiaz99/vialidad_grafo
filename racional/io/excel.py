@@ -402,38 +402,52 @@ def escribir_obra(obra: Obra, path) -> None:
     wb.save(path)
 
 
+# Columnas de la hoja MUR de Libro1.xlsx (T = Tc propio, A = área acumulada, B = base o diámetro,
+# H(m) = altura del conducto H1, H m = tirante)
+MUR_COLUMNAS = ["Nodo", "Tramo", "T  min", "A   ha", "C", "Qmáx.  m³/s", "TQmáx.  min", "Long.  m", "Pend. (x1000)",
+                "n Manning", "Tipo", "N°", "B(m)", "H(m)", "talud", "V m/s", "H   m"]
+
+
 def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> None:
     from ..core.red import orden_de_calculo
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Resultados"
-    ws.append([f"OBRA: {obra.nombre}"])
-    ws.append([f"DESAGÜES PLUVIALES - MÉTODO RACIONAL (hidrogramas).  Lluvia: {obra.lluvia.formula or obra.lluvia.nombre}"
-               f"   Tiempo de viaje: {obra.parametros.modo_tv}"
-               + (f" = {obra.parametros.tv_constante} min" if obra.parametros.modo_tv == MODO_TV_CONSTANTE else "")])
+    # Formato de la hoja MUR de Libro1 (el de la planilla PLR del sistema antiguo), columnas A..Q;
+    # a la derecha, columnas adicionales del sistema nuevo.
+    par = obra.parametros
+    ws["A1"] = f"RESULTADOS - {obra.nombre}"
     ws["A1"].font = Font(bold=True, size=13)
+    ws["I1"] = obra.lluvia.formula or obra.lluvia.nombre
+    ws["A2"] = ("Método completo (variable en el tiempo).  Tiempo de viaje: " + par.modo_tv
+                + (f" = {par.tv_constante} min" if par.modo_tv == MODO_TV_CONSTANTE else ""))
     if obra.avisos:
-        ws["A3"] = "Avisos: " + "; ".join(obra.avisos)
-        ws["A3"].font = Font(color="B3261E")
-    titulos = ["Nodo", "Conducto", "Cuenca", "Tramo", "Recibe de", "A acum. (ha)", "Qmáx (m³/s)", "T Qmáx (min)",
-               "Long. (m)", "Pend. (‰)", "n", "Tipo", "N°", "D / B (m)", "H1 (m)", "Talud m", "Tirante (m)",
-               "V (m/s)", "A presión", "Q sumidero (l/s)", "Retardo TR (min)", "Origen del retardo", "Avisos"]
+        ws["I2"] = "Avisos: " + "; ".join(obra.avisos)
+        ws["I2"].font = Font(color="B3261E")
+    titulos = MUR_COLUMNAS + ["Conducto", "Cuenca", "Recibe de", "Q sumidero (l/s)", "Retardo (min)",
+                              "Origen del retardo", "A presión", "Avisos"]
     _encabezado(ws, titulos, fila=4)
+    for texto, desde, hasta in (("Secciones", 11, 15), ("Adicionales (sistema nuevo)", 18, len(titulos))):
+        ws.merge_cells(start_row=3, start_column=desde, end_row=3, end_column=hasta)
+        c = ws.cell(row=3, column=desde, value=texto)
+        c.font, c.fill, c.alignment = _TITULO, _RELLENO, Alignment(horizontal="center")
     orden = orden_de_calculo(obra)
     for nid in orden:
         nodo, r = obra.nodos[nid], res_h[nid]
         h = r.hidraulica
         ws.append([
-            nid, nodo.conducto, nodo.cuenca, nodo.tramo, ", ".join(map(str, nodo.anteriores)),
-            round(r.area_acumulada, 4), round(r.q_max, 4), r.t_q_max, nodo.longitud,
-            round(h.pendiente * 1000, 4) if h else None, h.n if h else None, h.tipo if h else None,
-            h.nc if h else None, round(h.dimension, 3) if h else None, h.h1 if h else None,
-            round(h.talud, 3) if h and h.tipo == "T" else None, round(h.tirante, 3) if h else None,
-            round(h.velocidad, 3) if h else None, ("SÍ" if h.presion else "") if h else None,
-            round(r.q_sumidero, 2), r.tr, r.origen_tv, "; ".join(r.avisos),
+            nid, nodo.tramo, nodo.tc_propio or None, round(r.area_acumulada, 4), nodo.c_propio or None,
+            round(r.q_max, 4), r.t_q_max, nodo.longitud,
+            round(h.pendiente * 1000, 4) if h else None, h.n if h else None,
+            h.tipo.lower() if h else None, h.nc if h else None, round(h.dimension, 3) if h else None,
+            h.h1 if h else None, round(h.talud, 3) if h and h.tipo == "T" else None,
+            round(h.velocidad, 3) if h else None, round(h.tirante, 3) if h else None,
+            nodo.conducto, nodo.cuenca, ", ".join(map(str, nodo.anteriores)),
+            round(r.q_sumidero, 2), r.tr, r.origen_tv, ("SÍ" if h.presion else "") if h else None,
+            "; ".join(r.avisos),
         ])
-    ws.column_dimensions["W"].width = 50
+    ws.column_dimensions[get_column_letter(len(titulos))].width = 50
 
     if res_c is not None:
         ws = wb.create_sheet("Clásico")

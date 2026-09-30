@@ -507,12 +507,17 @@ function renderResultados() {
   const filas = resultados.nodos.filter((r) => vis.has(r.id));
   const tdn = (v) => el("td", { class: "num" }, v ?? "");
   const avisos = (lista) => el("td", { class: "avisos" }, [...new Set(lista || [])].join("; "));
-  let cab, fila;
+  let cab, fila, grupos = null;
   if (vista === "completo") {
-    cab = ["Nodo", "Tramo", "A acum. (ha)", "Qmáx (m³/s)", "T Qmáx (min)", "Sección", "Tirante (m)", "V (m/s)", "Pend. (‰)", "Retardo (min)", "Sumidero (l/s)", "A presión", "Avisos"];
+    // mismas columnas y orden que la hoja MUR (planilla de resultados del sistema antiguo)
+    cab = ["Nodo", "Tramo", "T (min)", "A (ha)", "C", "Qmáx (m³/s)", "TQmáx (min)", "Long. (m)", "Pend. (‰)", "n Manning",
+      "Tipo", "N°", "B / D (m)", "H1 (m)", "talud", "V (m/s)", "Tirante (m)", "Retardo (min)", "Sumidero (l/s)", "A presión", "Avisos"];
+    grupos = [["", 11], ["Secciones", 5], ["", 2], ["Adicionales", 4]];
     fila = (r) => { const h = r.hidraulica || {}; return [
-      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area, 2)), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max),
-      el("td", {}, seccionTexto(r.hidraulica)), tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
+      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(r.tc_propio || ""), tdn(fmt(r.area, 2)), tdn(r.c_propio ? fmt(r.c_propio, 2) : ""),
+      tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), tdn(fmt(r.longitud, 2)), tdn(fmt(h.pendiente, 2)), tdn(h.n ?? ""),
+      el("td", {}, (h.tipo || "").toLowerCase()), tdn(h.nc ?? ""), tdn(fmt(h.dimension, 2)), tdn(h.h1 ? fmt(h.h1, 2) : ""),
+      tdn(h.tipo === "T" ? fmt(h.talud, 2) : ""), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.tirante, 2)),
       el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
       tdn(fmt(r.q_sumidero, 1)), el("td", {}, h.presion ? "SÍ" : ""), avisos(r.avisos)]; };
   } else if (vista === "simplificado") {
@@ -531,7 +536,9 @@ function renderResultados() {
         el("td", { class: `num ${dif > 0.05 ? "destacado" : ""}` }, dif === null ? "" : dif.toFixed(1)),
         el("td", {}, sc), el("td", { class: sc !== ss ? "destacado" : "" }, ss)]; };
   }
-  thead.replaceChildren(el("tr", {}, ...cab.map((c) => el("th", {}, c))));
+  const filasCab = [el("tr", {}, ...cab.map((c) => el("th", {}, c)))];
+  if (grupos) filasCab.unshift(el("tr", { class: "grupos" }, ...grupos.map(([t, n]) => el("th", { colspan: n }, t))));
+  thead.replaceChildren(...filasCab);
   tb.replaceChildren(...filas.map((r) => el("tr", { class: "clic", title: "Ver el hidrograma de este nodo",
     onclick: () => { fijarFiltro(new Set([r.id])); mostrarTab("hidrograma"); } }, ...fila(r))));
 }

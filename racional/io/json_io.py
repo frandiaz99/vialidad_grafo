@@ -139,7 +139,7 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
     def hid(h):
         if h is None:
             return None
-        return {"tipo": h.tipo, "nc": h.nc, "dimension": round(h.dimension, 4), "tirante": round(h.tirante, 4),
+        return {"tipo": h.tipo, "nc": h.nc, "n": h.n, "h1": h.h1, "dimension": round(h.dimension, 4), "tirante": round(h.tirante, 4),
                 "velocidad": round(h.velocidad, 4), "pendiente": round(h.pendiente * 1000, 4),
                 "talud": round(h.talud, 4), "presion": h.presion, "incognita": h.incognita,
                 "phi": round(h.phi, 6)}
@@ -149,6 +149,8 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
         r = res_h[nid]
         fila = {
             "id": nid, "q_max": round(r.q_max, 5), "t_q_max": r.t_q_max, "tr": r.tr, "origen_tv": r.origen_tv,
+            "tc_propio": obra.nodos[nid].tc_propio, "c_propio": obra.nodos[nid].c_propio,
+            "longitud": obra.nodos[nid].longitud,
             "q_sumidero": round(r.q_sumidero, 3), "area": round(r.area_acumulada, 4),
             "hidraulica": hid(r.hidraulica), "avisos": r.avisos,
             "q": [round(float(x), 5) for x in r.q],
