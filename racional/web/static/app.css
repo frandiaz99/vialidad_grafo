@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --fondo: #f6f7f9;
   --panel: #ffffff;
   --texto: #1d2430;
@@ -20,6 +21,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --fondo: #14171c;
     --panel: #1c2027;
     --texto: #e6e9ee;
@@ -148,6 +150,23 @@ fieldset label input, fieldset label select { width: 180px; }
 .tabla.compacta { width: auto; margin: 6px 0 10px; }
 .tabla.compacta td, .tabla.compacta th { white-space: normal; vertical-align: top; text-align: left; }
 .ayuda h3 { margin: 18px 0 6px; font-size: 15px; }
+
+/* diagrama de la red */
+.red-cont { overflow: auto; max-height: 72vh; border: 1px solid var(--borde); border-radius: 4px; background: var(--superficie-graf); }
+.red-cont .marco { width: max-content; }
+.red { display: block; }
+.red .tramo { fill: none; stroke: var(--suave); opacity: .75; }
+.red .punta { fill: var(--suave); }
+.red .nodo { cursor: pointer; }
+.red .disco { fill: var(--panel); stroke: var(--suave); stroke-width: 1.5; }
+.red .nodo:hover .disco, .red .nodo:focus .disco { stroke: var(--texto); stroke-width: 2.5; }
+.red .nodo:focus { outline: none; }
+.red .etiq { font-size: 11px; font-weight: 600; fill: var(--texto); pointer-events: none; }
+.red .disco[style] + .etiq { fill: #0b0b0b; }
+.red .disco[style] + .etiq.clara { fill: #ffffff; }
+.red .tenue { opacity: .2; }
+.rampa { display: inline-flex; border-radius: 3px; overflow: hidden; }
+.rampa span { width: 18px; height: 10px; display: inline-block; }
 
 dialog { border: 1px solid var(--borde); border-radius: 8px; background: var(--panel); color: var(--texto); max-width: 520px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }

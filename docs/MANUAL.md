@@ -69,9 +69,10 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 | Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo y el recuadro de constantes del cálculo (solo lectura) |
 | Resultados | Selector **Completo** (variable en el tiempo) / **Simplificado** (áreas fijas) / **Comparación**; cada vista muestra solo sus columnas. Clic en una fila → hidrograma de ese nodo |
 | Hidrograma | Curvas Q(t) de los nodos del filtro, superpuestas. Hasta 8 nodos van en color con leyenda y su Qmáx marcado; con más, en gris, y al pasar el mouse se resalta una. Con un solo nodo se ve el detalle: Qmáx del completo y Q del simplificado en su Tc. Tooltip con t, Q(t) e I(t) |
+| Red | Diagrama de las conexiones ("Recibe de"): el agua corre de izquierda a derecha y las salidas quedan a la derecha. Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha el caudal del tramo; el tooltip muestra tramo, Qmáx, sección, V y retardo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma. Informa nodos inexistentes o en ciclo |
 | Ayuda | Guía rápida para el ingeniero |
 
-**Filtro de nodos** (en Resultados e Hidrograma, se aplica a los dos): Todos, Nodos finales (los que
+**Filtro de nodos** (en Resultados, Hidrograma y Red, se aplica a los tres): Todos, Nodos finales (los que
 no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"), todo lo que está **aguas arriba de**
 un nodo (el colector completo) o una lista con casillas. Clic en una curva deja solo ese nodo.
 

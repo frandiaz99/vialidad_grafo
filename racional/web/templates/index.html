@@ -60,6 +60,7 @@
   <button data-tab="lluvia">Lluvia y parámetros</button>
   <button data-tab="resultados">Resultados</button>
   <button data-tab="hidrograma">Hidrograma</button>
+  <button data-tab="red">Red</button>
   <button data-tab="ayuda">Ayuda</button>
 </nav>
 
@@ -161,6 +162,13 @@
     <p id="hid-info" class="nota"></p>
   </section>
 
+  <section id="tab-red" class="tab">
+    <p id="red-info" class="nota"></p>
+    <div id="red-leyenda" class="leyenda"></div>
+    <p id="red-avisos" class="avisos"></p>
+    <div id="graf-red" class="red-cont"></div>
+  </section>
+
   <section id="tab-ayuda" class="tab ayuda">
     <h2>Guía rápida</h2>
 
@@ -216,7 +224,12 @@
     <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, Nodos finales, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla y al hidrograma.
       Con un nodo se ve su detalle; con varios, las curvas superpuestas (clic en una curva o en una fila para verla sola).</p>
 
-    <h3>8. Archivos</h3>
+    <h3>8. Diagrama de la red</h3>
+    <p>La pestaña <b>Red</b> dibuja las conexiones cargadas en “Recibe de”: el agua corre de izquierda a derecha y las salidas quedan a la derecha.
+      Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha, el caudal del tramo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma.
+      Sirve también para revisar la red antes de calcular: los nodos inexistentes o en ciclo se informan arriba del diagrama.</p>
+
+    <h3>9. Archivos</h3>
     <p>Entrada: hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>. Salida: <b>Resultados</b> (completo), <b>Clásico</b> (simplificado), <b>Comparación</b>, <b>Hidrogramas</b> y PDF.
       Del sistema antiguo se importan DATOS, MTR, LLUVIA, IZQ, TTL y PRT. Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>

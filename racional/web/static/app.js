@@ -449,6 +449,7 @@ function fijarFiltro(conjunto, texto = null) {
   }
   $("#f-texto").value = texto ?? (filtro === null ? "" : [...filtro].sort((a, b) => a - b).join(", "));
   renderFiltro(); renderResultados(); graficoHidrograma();
+  if ($("#tab-red").classList.contains("activa")) renderRed();
 }
 function renderFiltro() {
   if (!obra) return;
@@ -579,15 +580,130 @@ function graficoHidrograma() {
     : "Clic en una curva para ver el detalle de ese nodo.";
 }
 
+// ---------------------------------------------------------------- diagrama de la red
+// Rampa secuencial (un solo tono, claro -> oscuro) para Qmáx; el texto cambia a blanco en los pasos oscuros
+const RAMPA = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"];
+
+function layoutRed() {
+  const porId = new Map(obra.nodos.map((n) => [n.id, n]));
+  const anteriores = (id) => (porId.get(id)?.anteriores || []).filter((a) => porId.has(a));
+  const pos = new Map();
+  const visto = new Set();
+  let fila = 0;
+  // cada árbol se ubica desde su salida: las hojas ocupan filas sucesivas y cada nodo queda
+  // centrado respecto de los que recibe; la columna es la distancia (en tramos) a la salida
+  const ubicar = (id, prof) => {
+    visto.add(id);
+    const hijos = anteriores(id).filter((a) => !visto.has(a));
+    let y;
+    if (!hijos.length) y = fila++;
+    else { const ys = hijos.map((h) => ubicar(h, prof + 1)); y = (Math.min(...ys) + Math.max(...ys)) / 2; }
+    pos.set(id, { prof, y });
+    return y;
+  };
+  for (const f of nodosFinales()) { if (!visto.has(f)) { ubicar(f, 0); fila += 0.6; } }
+  const sueltos = obra.nodos.map((n) => n.id).filter((id) => !visto.has(id));  // en ciclos
+  for (const id of sueltos) { pos.set(id, { prof: 0, y: fila++ }); }
+  const profMax = Math.max(0, ...[...pos.values()].map((p) => p.prof));
+  return { pos, profMax, filas: Math.max(1, fila), sueltos, anteriores };
+}
+
+function renderRed() {
+  const cont = $("#graf-red");
+  cont.replaceChildren();
+  $("#red-leyenda").replaceChildren();
+  if (!obra || !obra.nodos.length) { cont.append(el("p", { class: "nota" }, "La obra no tiene nodos.")); return; }
+  const { pos, profMax, filas, sueltos, anteriores } = layoutRed();
+  const R = 13, DX = 74, DY = 36, M = 28;
+  const W = M * 2 + profMax * DX + 2 * R, H = M * 2 + (filas - 1) * DY + 2 * R;
+  const X = (id) => M + R + (profMax - pos.get(id).prof) * DX;   // la salida queda a la derecha
+  const Y = (id) => M + R + pos.get(id).y * DY;
+  const res = resultados ? new Map(resultados.nodos.map((r) => [r.id, r])) : null;
+  const qmax = Math.max(1e-9, ...(res ? [...res.values()].map((r) => r.q_max) : []));
+  const paso = (q) => Math.min(RAMPA.length - 1, Math.floor(q / qmax * RAMPA.length));
+  const vis = new Set(visibles());
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "red", role: "img", "aria-label": "Diagrama de la red" });
+  const defs = svgEl("defs");
+  const marca = svgEl("marker", { id: "flecha", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+  marca.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", class: "punta" }));
+  defs.append(marca);
+  svg.append(defs);
+
+  // tramos: del nodo que descarga (izquierda) al que recibe (derecha); grosor según el caudal del tramo
+  for (const n of obra.nodos) {
+    for (const a of anteriores(n.id)) {
+      const x1 = X(a) + R, y1 = Y(a), x2 = X(n.id) - R - 2, y2 = Y(n.id), xm = (x1 + x2) / 2;
+      const q = res?.get(a)?.q_max;
+      const ancho = res && q !== undefined ? 1.2 + 4.5 * q / qmax : 1.4;
+      const tenue = !(vis.has(a) && vis.has(n.id));
+      svg.append(svgEl("path", { d: `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`, class: `tramo${tenue ? " tenue" : ""}`,
+        "stroke-width": ancho.toFixed(2), "marker-end": "url(#flecha)" }));
+    }
+  }
+  const marco = el("div", { class: "marco" });
+  const tip = el("div", { class: "tooltip", hidden: true });
+  for (const n of obra.nodos) {
+    const r = res?.get(n.id);
+    const g = svgEl("g", { class: `nodo${vis.has(n.id) ? "" : " tenue"}`, tabindex: 0 });
+    const k = r ? paso(r.q_max) : null;
+    g.append(svgEl("circle", { cx: X(n.id), cy: Y(n.id), r: R, class: "disco", style: k !== null ? `fill: ${RAMPA[k]}` : "" }));
+    g.append(svgEl("text", { x: X(n.id), y: Y(n.id) + 4, "text-anchor": "middle", class: `etiq${k !== null && k >= 3 ? " clara" : ""}` }, n.id));
+    const lineas = () => {
+      const l = [`Nodo ${n.id}${n.tramo ? " — tramo " + n.tramo : ""}`,
+        n.anteriores.length ? `Recibe de ${n.anteriores.join(", ")}` : "Cabecera (no recibe de otros)"];
+      if (r) {
+        l.push(`Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min · A acum. ${fmt(r.area, 2)} ha`);
+        if (r.hidraulica) l.push(`${seccionTexto(r.hidraulica)} · V ${fmt(r.hidraulica.velocidad, 2)} m/s · retardo ${r.tr} min`);
+        if (r.avisos.length) l.push(`${r.avisos.length} aviso(s)`);
+      }
+      l.push("Clic: resaltar lo que drena a este nodo · Doble clic: hidrograma");
+      return l;
+    };
+    const mostrar = (ev) => {
+      tip.replaceChildren(...lineas().map((t, i) => el("div", { class: i ? "tt-fila" : "tt-x" }, t)));
+      tip.hidden = false;
+      const rc = marco.getBoundingClientRect();
+      const bx = ev.clientX ?? (rc.left + X(n.id)), by = ev.clientY ?? (rc.top + Y(n.id));
+      tip.style.left = `${Math.max(0, Math.min(bx - rc.left + 14, rc.width - tip.offsetWidth - 4))}px`;
+      tip.style.top = `${by - rc.top + 14}px`;
+    };
+    g.addEventListener("pointermove", mostrar);
+    g.addEventListener("focus", mostrar);
+    g.addEventListener("pointerleave", () => { tip.hidden = true; });
+    g.addEventListener("blur", () => { tip.hidden = true; });
+    g.addEventListener("click", () => { $("#f-arriba").value = String(n.id); fijarFiltro(aguasArribaDe(n.id)); });
+    g.addEventListener("dblclick", () => { if (resultados) { fijarFiltro(new Set([n.id])); mostrarTab("hidrograma"); } });
+    svg.append(g);
+  }
+  marco.append(svg, tip);
+  cont.append(marco);
+
+  const ley = $("#red-leyenda");
+  if (res) {
+    ley.append(el("span", { class: "item" }, "Qmáx (m³/s):"),
+      el("span", { class: "rampa" }, ...RAMPA.map((c) => el("span", { style: `background: ${c}` }))),
+      el("span", { class: "item" }, `0 – ${fmt(qmax, 3)}`),
+      el("span", { class: "item" }, "· El grosor de la flecha es el caudal del tramo."));
+  } else {
+    ley.append(el("span", { class: "item" }, "Calculá para ver los caudales en el diagrama."));
+  }
+  const ids = new Set(idsObra());
+  const faltan = obra.nodos.flatMap((n) => n.anteriores.filter((a) => !ids.has(a)).map((a) => `${n.id} recibe de ${a}, que no existe`));
+  const avisos = [...faltan, ...(sueltos.length ? [`Nodos en un ciclo o sin salida: ${sueltos.join(", ")}`] : [])];
+  $("#red-avisos").textContent = avisos.join(" · ");
+  $("#red-info").textContent = `${obra.nodos.length} nodos · ${nodosFinales().length} salida(s) · ${profMax + 1} niveles. El agua corre de izquierda a derecha.`;
+}
+
 // ---------------------------------------------------------------- pestañas y acciones
 function mostrarTab(t) {
   document.querySelectorAll(".pestanas button").forEach((b) => b.classList.toggle("activa", b.dataset.tab === t));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("activa", s.id === `tab-${t}`));
   const f = $("#filtro");
-  f.hidden = !(t === "resultados" || t === "hidrograma");
+  f.hidden = !(t === "resultados" || t === "hidrograma" || t === "red");
   if (!f.hidden) $(`#tab-${t}`).prepend(f);
   if (t === "hidrograma") graficoHidrograma();
   if (t === "lluvia") graficoLluvia();
+  if (t === "red") renderRed();
 }
 
 async function calcular() {
