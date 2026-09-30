@@ -41,24 +41,41 @@ abre en el navegador.
 
 Luego abrir http://localhost:5000. Para publicarla en un servidor interno se puede usar `waitress`.
 
+**Pantalla de inicio.** Al abrir la app se elige con qué obra trabajar:
+
+| Opción | Qué hace |
+|---|---|
+| Abrir Excel | Carga una planilla de obra (ver punto 4) |
+| Importar sistema antiguo | Carga los archivos del sistema antiguo (`DATOS`, `MTR`, `LLUVIA…`, `IZQ`, `TTL`, `PRT`) |
+| Obra nueva vacía | Empieza sin nodos, con los parámetros por defecto |
+| Ver ejemplo | Carga los 6 nodos de `Libro1.xlsx` |
+| Continuar | Aparece si hay una obra de la sesión anterior en este equipo |
+
+**Barra superior**
+
 | Botón | Qué hace |
 |---|---|
-| Nueva | Carga el ejemplo de `Libro1.xlsx` (6 nodos) |
-| Abrir Excel | Carga una planilla de obra (ver punto 4) |
-| Importar sistema viejo | Carga los archivos del sistema antiguo (`DATOS`, `MTR`, `LLUVIA…`, `IZQ`, `TTL`, `PRT`) |
+| Inicio | Vuelve a la pantalla de inicio (avisa si hay cambios sin guardar en Excel) |
 | Guardar Excel | Descarga la obra editada como planilla |
 | Calcular | Calcula todos los nodos |
 | Descargar resultados | Planilla de resultados (.xlsx) |
 | PDF | Planillas de datos y resultados para imprimir |
 
+**Pestañas**
+
 | Pestaña | Contenido |
 |---|---|
-| Datos | Tabla editable de nodos. La celda punteada es la incógnita. El botón ⋯ edita varias isócronas |
+| Datos | Tabla editable de nodos. La celda punteada es la incógnita; las celdas en gris muestran el valor por defecto. El botón ⋯ edita varias isócronas. "S a presión" solo existe en rectangulares con la pendiente vacía: en circulares la presión es un resultado |
 | Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo y el recuadro de constantes del cálculo (solo lectura) |
-| Resultados | Método variable en el tiempo y método de áreas fijas lado a lado, con la diferencia en %. Clic en una fila → hidrograma |
-| Hidrograma | Curva Q(t) del nodo, con el máximo marcado y el punto del método de áreas fijas |
+| Resultados | Selector **Completo** (variable en el tiempo) / **Simplificado** (áreas fijas) / **Comparación**; cada vista muestra solo sus columnas. Clic en una fila → hidrograma de ese nodo |
+| Hidrograma | Curvas Q(t) de los nodos del filtro, superpuestas. Hasta 8 nodos van en color con leyenda y su Qmáx marcado; con más, en gris, y al pasar el mouse se resalta una. Con un solo nodo se ve el detalle: Qmáx del completo y Q del simplificado en su Tc. Tooltip con t, Q(t) e I(t) |
+| Ayuda | Guía rápida para el ingeniero |
 
-La obra en edición se guarda en el navegador y se recupera al volver a abrir la página.
+**Filtro de nodos** (en Resultados e Hidrograma, se aplica a los dos): Todos, Nodos finales (los que
+no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"), todo lo que está **aguas arriba de**
+un nodo (el colector completo) o una lista con casillas. Clic en una curva deja solo ese nodo.
+
+La obra en edición se guarda en el navegador y se puede retomar con "Continuar".
 
 ### 2.3 Línea de comandos
 
