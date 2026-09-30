@@ -70,7 +70,7 @@
     <span class="etiqueta">Nodos</span>
     <div class="segmentado" role="group" aria-label="Filtro rápido">
       <button data-rapido="todos">Todos</button>
-      <button data-rapido="finales" title="Nodos que no descargan en otro nodo">Nodos finales</button>
+      <button data-rapido="finales" title="Nodos finales: los que no descargan en otro nodo (salidas de la red)">Nodo</button>
       <button data-rapido="ninguno">Ninguno</button>
     </div>
     <input id="f-texto" class="f-texto" placeholder="ej. 1-10, 15, 22" aria-label="Nodos a mostrar">
@@ -96,11 +96,11 @@
           <th></th>
         </tr>
         <tr>
-          <th>Nodo</th><th>Recibe de</th><th>Conducto</th><th>Cuenca</th><th>Tramo</th><th>Long. (m)</th>
-          <th>T inicio (min)</th><th>Tc (min)</th><th>A (ha)</th><th>C</th>
-          <th>Tipo</th><th>N°</th><th>n</th><th>Pend. (‰)</th><th>D (m)</th><th>B (m)</th><th>Tirante (m)</th><th>Talud m</th><th>H1 (m)</th>
+          <th>Nodo</th><th>Recibe de</th><th>Conducto</th><th>Cuenca</th><th>Tramo</th><th>Longitud (L) [m]</th>
+          <th>Tiempo de inicio (T inicio) [min]</th><th>Tiempo de concentración (Tc) [min]</th><th>Área (A) [ha]</th><th>Coef. de escorrentía (C)</th>
+          <th>Tipo</th><th>Cantidad de conductos (N°)</th><th>Rugosidad de Manning (n)</th><th>Pendiente (S) [‰]</th><th>Diámetro (D) [m]</th><th>Base (B) [m]</th><th>Tirante (h) [m]</th><th>Talud (m)</th><th>Altura del conducto (H1) [m]</th>
           <th title="Solo rectangulares con la pendiente vacía: calcula la pendiente a sección llena. En circulares la condición a presión es un resultado.">S a presión (solo R)</th>
-          <th title="Si se carga, el tiempo de viaje del tramo es L / V fija">V fija (m/s)</th><th title="Si se carga, es el tiempo de viaje del tramo (tiene prioridad)">Tv fijo (min)</th>
+          <th title="Si se carga, el tiempo de viaje del tramo es L / V fija">Velocidad fija (V) [m/s]</th><th title="Si se carga, es el tiempo de viaje del tramo (tiene prioridad)">Tiempo de viaje fijo (Tv) [min]</th>
           <th></th>
         </tr>
         </thead>
@@ -116,7 +116,9 @@
     <div class="columnas">
       <fieldset>
         <legend>Curva de lluvia</legend>
-        <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (I en mm/h, d en minutos).</p>
+        <label>Recurrencia (R) <select id="ll-sel"></select></label>
+        <p class="nota">Las curvas disponibles son las que trae la obra (hoja Lluvia, fórmula de la hoja Obra o archivos LLUVIA del sistema antiguo). Se calcula con la seleccionada.</p>
+        <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (intensidad I en mm/h, duración d en minutos).</p>
         <label>a <input id="ll-a" type="number" step="any"></label>
         <label>b <input id="ll-b" type="number" step="any"></label>
         <label>c <input id="ll-c" type="number" step="any"></label>
@@ -128,7 +130,7 @@
         <label>Tiempo de viaje en conductos
           <select id="p-modo"><option value="L/V">Tv = L / V (velocidad del conducto)</option><option value="constante">Tv constante</option></select>
         </label>
-        <label>Tv constante (min) <input id="p-tv" type="number" min="0" step="1" placeholder="3"></label>
+        <label>Tiempo de viaje constante (Tv) [min] <input id="p-tv" type="number" min="0" step="1" placeholder="3"></label>
         <label>Duración máxima de lluvia (min) <input id="p-dllv" type="number" min="1" step="1" placeholder="240"></label>
         <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1" placeholder="5"></label>
         <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05" placeholder="0"></label>
@@ -216,20 +218,24 @@
     </table>
     <p><b>Presión:</b> en circulares es un <i>resultado</i> (se informa en Resultados). La casilla “S a presión” solo existe en rectangulares con la pendiente como incógnita.</p>
 
-    <h3>6. Avisos y valores por defecto</h3>
+    <h3>6. Lluvia: recurrencia (R)</h3>
+    <p>La obra guarda todas sus curvas (columnas de la hoja Lluvia, la fórmula y, al importar, todos los archivos LLUVIA). En <b>Lluvia y parámetros</b> se elige con cuál calcular; la recurrencia usada aparece en Resultados, en el Excel y en el PDF.</p>
+
+    <h3>7. Avisos y valores por defecto</h3>
     <p>Una celda vacía toma un valor por defecto (n = 0,013; N° = 1; tipo C; parámetros de la obra) y siempre genera un aviso. Un C vacío vale 0: esa subcuenca no aporta.
       Las constantes del cálculo (360, llenado 0,938·D, …) son fijas y se ven en <b>Lluvia y parámetros</b>.</p>
 
-    <h3>7. Resultados y gráficos</h3>
-    <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, Nodos finales, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla y al hidrograma.
+    <h3>8. Resultados y gráficos</h3>
+    <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, <b>Nodo</b> = nodos finales, Ninguno, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla, al hidrograma y a la red; el botón activo se ve en azul.
+      <b>Comparación</b> muestra para cada nodo el caudal y la sección de cada método y cuánto más da el completo. Nombres de Libro1: Ai = área propia, Af = área acumulada, Tci = Tc propio, Tcf = Tc acumulado (solo en el simplificado).
       Con un nodo se ve su detalle; con varios, las curvas superpuestas (clic en una curva o en una fila para verla sola).</p>
 
-    <h3>8. Diagrama de la red</h3>
+    <h3>9. Diagrama de la red</h3>
     <p>La pestaña <b>Red</b> dibuja las conexiones cargadas en “Recibe de”: el agua corre de izquierda a derecha y las salidas quedan a la derecha.
       Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha, el caudal del tramo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma.
       Sirve también para revisar la red antes de calcular: los nodos inexistentes o en ciclo se informan arriba del diagrama.</p>
 
-    <h3>9. Archivos</h3>
+    <h3>10. Archivos</h3>
     <p>Entrada: hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>. Salida: <b>Resultados</b> (completo), <b>Clásico</b> (simplificado), <b>Comparación</b>, <b>Hidrogramas</b> y PDF.
       Del sistema antiguo se importan DATOS, MTR, LLUVIA, IZQ, TTL y PRT. Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>

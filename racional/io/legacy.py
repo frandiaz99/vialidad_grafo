@@ -91,13 +91,23 @@ def leer_mtr(path) -> list[list[int]]:
 
 
 def leer_lluvia(path) -> np.ndarray:
-    """LLUVIAxx: primera columna (F10.2) de cada línea."""
+    """LLUVIAxx: primera columna (F10.2) de cada línea. Se descartan ceros al final
+    (LLUVIA10 trae dos líneas 0.00 que el original no leía)."""
     vals = []
     for linea in _lineas(path):
         if not linea.strip():
             continue
         vals.append(_f(linea[:10]))
+    while vals and vals[-1] == 0:
+        vals.pop()
     return np.array(vals, dtype=float)
+
+
+def nombre_curva(path) -> str:
+    """LLUVIA02 -> "R=2"; si el nombre no tiene dos cifras de recurrencia, el nombre del archivo."""
+    nombre = Path(str(path)).name
+    m = re.match(r"(?i)^(?:.*_)?LLUVIA(\d{2})$", nombre)
+    return f"R={int(m.group(1))}" if m else re.sub(r"^[a-z]+_", "", nombre)
 
 
 @dataclass
@@ -188,6 +198,11 @@ def leer_tmp(path, dllv: int = 240) -> list[RegistroTMP]:
 # ---------------------------------------------------------------------------
 
 
+def _numero(nombre: str) -> float:
+    m = re.search(r"\d+", nombre)
+    return float(m.group()) if m else float("inf")
+
+
 def mtr_desde_izq(rotulos: list[RotuloIzq]) -> list[list[int]]:
     """Reconstruye la matriz de conexiones con la columna TRAMO ("i-j": i descarga en j)."""
     anteriores: dict[int, list[int]] = {}
@@ -225,6 +240,7 @@ def obra_desde_archivos(
     prt=None,
     duracion_lluvia: int | None = None,
     mtr_de_izq: bool = False,
+    lluvias_extra=(),
 ) -> Obra:
     """Arma una Obra a partir de los archivos originales.
 
@@ -247,8 +263,13 @@ def obra_desde_archivos(
     if lluvia is not None:
         valores = leer_lluvia(lluvia) if not isinstance(lluvia, np.ndarray) else lluvia
         formula = " ".join(x for x in (titulo.formula, titulo.formula2) if x) if titulo else ""
-        obra.lluvia = CurvaIDF.desde_tabla(valores, nombre=Path(str(lluvia)).name, formula=formula)
-    obra.parametros = Parametros(duracion_lluvia=duracion_lluvia or (obra.lluvia.duracion_max if obra.lluvia else 240))
+        principal = CurvaIDF.desde_tabla(valores, nombre=nombre_curva(lluvia), formula=formula)
+        otras = [CurvaIDF.desde_tabla(leer_lluvia(x), nombre=nombre_curva(x)) for x in lluvias_extra]
+        curvas = sorted([principal] + otras, key=lambda c: _numero(c.nombre))
+        obra.fijar_curvas(curvas)
+        obra.lluvia = principal
+    dllv = min((c.duracion_max for c in obra.curvas_lluvia), default=240)
+    obra.parametros = Parametros(duracion_lluvia=duracion_lluvia or dllv)
 
     for k, fila in enumerate(filas):
         if k >= len(regs):
@@ -274,6 +295,10 @@ def obra_desde_control(path_d, path_s=None, **kw) -> Obra:
 
     d = leer_control(path_d)
     datos, prt, lluvia, _tmp, mtr = (local(x) for x in d[:5])
+    # las demás recurrencias de la misma carpeta (LLUVIA02, LLUVIA05, ...)
+    extra = sorted(x for x in base.iterdir() if x.is_file() and re.match(r"(?i)^LLUVIA\w*$", x.name)
+                   and x.name.lower() != lluvia.name.lower())
+    kw.setdefault("lluvias_extra", extra)
     ttl = izq = None
     if path_s:
         s = leer_control(path_s)

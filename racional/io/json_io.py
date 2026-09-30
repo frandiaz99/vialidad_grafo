@@ -25,9 +25,13 @@ def obra_a_dict(obra: Obra) -> dict:
             "paso_comercial": seccion0.paso_comercial,
         },
         "lluvia": None if ll is None else {
-            "nombre": ll.nombre, "formula": ll.formula,
-            "coeficientes": list(ll.coeficientes) if ll.coeficientes else None,
-            "valores": [round(float(x), 5) for x in ll.valores],
+            "seleccion": ll.nombre,
+            "curvas": [
+                {"nombre": c.nombre, "formula": c.formula,
+                 "coeficientes": list(c.coeficientes) if c.coeficientes else None,
+                 "valores": [] if c.coeficientes else [round(float(x), 5) for x in c.valores]}
+                for c in (obra.curvas_lluvia or [ll])
+            ],
         },
         "nodos": [
             {
@@ -82,13 +86,19 @@ def obra_desde_dict(d: dict) -> Obra:
     )
     obra = Obra(nombre=d.get("nombre") or "", parametros=par, avisos=avisos)
     ll = d.get("lluvia") or {}
-    coef = ll.get("coeficientes")
-    if coef and all(x not in (None, "") for x in coef[:2]):
-        a, b, c = (_f(x, 0.0) for x in (list(coef) + [0])[:3])
-        obra.lluvia = CurvaIDF.desde_formula(a, b, c, duracion_max=par.duracion_lluvia, nombre=ll.get("nombre", ""))
-    elif ll.get("valores"):
-        obra.lluvia = CurvaIDF.desde_tabla(np.array(ll["valores"], dtype=float), nombre=ll.get("nombre", ""),
-                                           formula=ll.get("formula", ""))
+    # formato actual: {curvas: [...], seleccion}; formato anterior: una sola curva
+    curvas = []
+    for c in ll.get("curvas") or ([ll] if ll else []):
+        coef = c.get("coeficientes")
+        if coef and all(x not in (None, "") for x in coef[:2]):
+            a, b, cc = (_f(x, 0.0) for x in (list(coef) + [0])[:3])
+            curvas.append(CurvaIDF.desde_formula(a, b, cc, duracion_max=par.duracion_lluvia,
+                                                 nombre=c.get("nombre") or "Fórmula"))
+        elif c.get("valores"):
+            curvas.append(CurvaIDF.desde_tabla(np.array(c["valores"], dtype=float), nombre=c.get("nombre") or "",
+                                               formula=c.get("formula", "")))
+    if curvas:
+        obra.fijar_curvas(curvas, ll.get("seleccion"))
     dmin, paso = _f(p["diametro_min"]), _f(p["paso_comercial"])
     for n in d.get("nodos", []):
         s = n.get("seccion") or {}
@@ -150,6 +160,7 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
         fila = {
             "id": nid, "q_max": round(r.q_max, 5), "t_q_max": r.t_q_max, "tr": r.tr, "origen_tv": r.origen_tv,
             "tc_propio": obra.nodos[nid].tc_propio, "c_propio": obra.nodos[nid].c_propio,
+            "area_propia": round(obra.nodos[nid].area_propia, 4),
             "longitud": obra.nodos[nid].longitud,
             "q_sumidero": round(r.q_sumidero, 3), "area": round(r.area_acumulada, 4),
             "hidraulica": hid(r.hidraulica), "avisos": r.avisos,
@@ -161,4 +172,4 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
                                "area": round(c.area, 4), "c_eq": round(c.c_equivalente, 4), "tv": c.tv, "origen_tv": c.origen_tv,
                                "hidraulica": hid(c.hidraulica), "avisos": c.avisos}
         out.append(fila)
-    return {"nodos": out, "avisos_obra": list(obra.avisos), "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}
+    return {"nodos": out, "avisos_obra": list(obra.avisos), "lluvia": obra.lluvia.nombre, "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}

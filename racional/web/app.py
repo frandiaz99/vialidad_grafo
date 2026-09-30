@@ -66,13 +66,23 @@ def create_app() -> Flask:
             raise ValueError("No se recibieron archivos")
         with tempfile.TemporaryDirectory() as tmp:
             rutas: dict[str, Path] = {}
+            lluvias: list[Path] = []
             for f in archivos:
                 nombre = Path(f.filename or "").name
+                if re.match(r"^LLUVIA", nombre.upper()):  # todas las recurrencias
+                    destino = Path(tmp) / f"lluvia_{nombre}"
+                    f.save(destino)
+                    lluvias.append(destino)
+                    rutas.setdefault("lluvia", destino)
+                    continue
                 for rol, patron in _ROLES:
                     if re.match(patron, nombre.upper()) and rol not in rutas:
                         rutas[rol] = Path(tmp) / f"{rol}_{nombre}"
                         f.save(rutas[rol])
                         break
+            if lluvias:  # se calcula con la de menor recurrencia; las otras quedan para elegir
+                lluvias.sort(key=lambda x: legacy._numero(legacy.nombre_curva(x)))
+                rutas["lluvia"] = lluvias[0]
             faltan = [r for r in ("datos", "lluvia") if r not in rutas]
             if faltan:
                 raise ValueError("Faltan los archivos: " + ", ".join(x.upper() for x in faltan))
@@ -82,6 +92,7 @@ def create_app() -> Flask:
             obra = legacy.obra_desde_archivos(
                 rutas["datos"], mtr=rutas.get("mtr"), lluvia=rutas["lluvia"], izq=rutas.get("izq"),
                 ttl=rutas.get("ttl"), prt=rutas.get("prt"), mtr_de_izq=mtr_de_izq,
+                lluvias_extra=[x for x in lluvias if x != rutas["lluvia"]],
             )
         return jsonify(json_io.obra_a_dict(obra))
 
