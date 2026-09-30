@@ -2,11 +2,16 @@
 
 let obra = null;        // obra en edición (mismo formato que json_io.obra_a_dict)
 let resultados = null;  // última respuesta de /api/calcular
+let sucio = false;      // hay cambios sin guardar en Excel
+let vista = leerLocal("racional.vista") || "completo";  // completo | simplificado | comparacion
+let filtro = null;      // Set de ids visibles; null = todos
+const colorDe = new Map();  // nodo -> slot de color (1..8), estable mientras siga seleccionado
 
 const $ = (s) => document.querySelector(s);
+const MAX_COLORES = 8;
 const CAMPOS_SECCION = {
   C: ["pendiente", "diametro"],
-  R: ["pendiente", "base", "tirante", "h1", "presion"],
+  R: ["pendiente", "base", "tirante", "h1"],
   T: ["pendiente", "base", "tirante", "talud", "h1"],
 };
 
@@ -16,10 +21,10 @@ function mensaje(texto, error = false) {
   m.textContent = texto;
   m.classList.toggle("error", error);
   m.hidden = !texto;
-  if (texto && !error) setTimeout(() => { if (m.textContent === texto) m.hidden = true; }, 5000);
+  if (texto && !error) setTimeout(() => { if (m.textContent === texto) m.hidden = true; }, 8000);
 }
 const num = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
-const fmt = (v, d = 2) => (v === null || v === undefined ? "" : Number(v).toFixed(d));
+const fmt = (v, d = 2) => (v === null || v === undefined || v === "" ? "" : Number(v).toFixed(d));
 function el(tag, attrs = {}, ...hijos) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -30,6 +35,8 @@ function el(tag, attrs = {}, ...hijos) {
   for (const h of hijos) e.append(h instanceof Node ? h : document.createTextNode(h ?? ""));
   return e;
 }
+function leerLocal(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+function escribirLocal(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* sin almacenamiento */ } }
 async function api(url, opciones = {}) {
   const r = await fetch(url, opciones);
   if (!r.ok) {
@@ -47,14 +54,58 @@ async function descargar(url, cuerpo) {
   const a = el("a", { href: URL.createObjectURL(blob), download: nombre ? decodeURIComponent(nombre[1]) : "obra.xlsx" });
   document.body.append(a); a.click(); a.remove();
 }
-function guardarLocal() {
-  try { localStorage.setItem("racional.obra", JSON.stringify(obra)); } catch (_) { /* sin almacenamiento */ }
-}
+function guardarLocal() { if (obra) escribirLocal("racional.obra", JSON.stringify(obra)); }
 function invalidar() {
   resultados = null;
+  sucio = true;
   $("#btn-resultados").disabled = true;
   $("#btn-pdf").disabled = true;
   guardarLocal();
+}
+
+// ---------------------------------------------------------------- inicio
+function obraVacia() {
+  return {
+    nombre: "Obra nueva",
+    parametros: { duracion_lluvia: 240, modo_tv: "L/V", tv_constante: 3, t_inicio: 5, diametro_min: 0, paso_comercial: 0.1 },
+    lluvia: { nombre: "", formula: "", coeficientes: [343, -0.481, 12], valores: [] },
+    nodos: [],
+  };
+}
+
+function mostrarInicio() {
+  $("#inicio").hidden = false;
+  $("#trabajo").hidden = true;
+  $("#nombre").disabled = true;
+  document.querySelectorAll(".req-obra, #btn-resultados, #btn-pdf").forEach((b) => { b.disabled = true; });
+  let guardada = null;
+  try { guardada = JSON.parse(leerLocal("racional.obra") || "null"); } catch (_) { guardada = null; }
+  const cont = $("#op-continuar");
+  cont.hidden = !(guardada && guardada.nodos);
+  if (guardada && guardada.nodos) {
+    $("#op-continuar-detalle").textContent = `«${guardada.nombre || "sin nombre"}» (${guardada.nodos.length} nodos), la última obra abierta en este equipo`;
+    cont.onclick = () => cargar(guardada, "Obra recuperada.");
+  }
+}
+
+function cargar(o, texto) {
+  obra = o;
+  obra.nodos.forEach((n) => { n.v_fija ??= null; n.tv_fijo ??= null; });
+  resultados = null;
+  sucio = false;
+  filtro = null;
+  colorDe.clear();
+  $("#inicio").hidden = true;
+  $("#trabajo").hidden = false;
+  $("#nombre").disabled = false;
+  document.querySelectorAll(".req-obra").forEach((b) => { b.disabled = false; });
+  $("#btn-resultados").disabled = true;
+  $("#btn-pdf").disabled = true;
+  renderParametros(); renderDatos(); renderFiltro(); renderResultados();
+  mostrarTab("datos");
+  guardarLocal();
+  const av = o.avisos_carga || [];
+  if (texto) mensaje(texto + (av.length ? "\nValores por defecto usados:\n" + av.join("\n") : ""));
 }
 
 // ---------------------------------------------------------------- isócronas
@@ -90,9 +141,9 @@ function filaNodo(n, idx) {
     n.anteriores = v.split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x));
     invalidar();
   }, "corto"));
-  td(inputTxt(n.conducto, (v) => { n.conducto = v; guardarLocal(); }));
-  td(inputTxt(n.cuenca, (v) => { n.cuenca = v; guardarLocal(); }, "corto"));
-  td(inputTxt(n.tramo, (v) => { n.tramo = v; guardarLocal(); }, "corto"));
+  td(inputTxt(n.conducto, (v) => { n.conducto = v; sucio = true; guardarLocal(); }));
+  td(inputTxt(n.cuenca, (v) => { n.cuenca = v; sucio = true; guardarLocal(); }, "corto"));
+  td(inputTxt(n.tramo, (v) => { n.tramo = v; sucio = true; guardarLocal(); }, "corto"));
   td(inputNum(n.longitud, (v) => { n.longitud = v ?? 0; invalidar(); }));
 
   if (esSimple(n.isocronas)) {
@@ -106,27 +157,44 @@ function filaNodo(n, idx) {
     };
     for (const k of ["tini", "tc", "a", "c"]) td(inputNum(vals[k], (v) => { vals[k] = v; actualizar(); }, "corto"));
   } else {
-    const c = el("td", { colspan: 4, class: "iso" }, `${n.isocronas.length} isócronas: ${isoTexto(n.isocronas)}`);
-    tr.append(c);
+    tr.append(el("td", { colspan: 4, class: "iso" }, `${n.isocronas.length} isócronas: ${isoTexto(n.isocronas)}`));
   }
 
-  const sel = el("select", { onchange: (e) => { s.tipo = e.target.value; invalidar(); renderDatos(); } },
-    ...["C", "R", "T"].map((t) => el("option", { value: t, selected: s.tipo === t }, t)));
-  td(sel);
+  td(el("select", { onchange: (e) => { s.tipo = e.target.value; invalidar(); renderDatos(); } },
+    ...["C", "R", "T"].map((t) => el("option", { value: t, selected: s.tipo === t }, t))));
   td(inputNum(s.nc, (v) => { s.nc = v; invalidar(); }, "corto", 1));
   td(inputNum(s.n, (v) => { s.n = v; invalidar(); }, "corto", 0.013));
   const activos = CAMPOS_SECCION[s.tipo] || [];
+  let chk = null;
   for (const k of ["pendiente", "diametro", "base", "tirante", "talud", "h1"]) {
     const activo = activos.includes(k);
-    const i = inputNum(activo ? s[k] : null, (v) => { s[k] = v; invalidar(); e_marcar(); }, "corto");
+    const i = inputNum(activo ? s[k] : null, (v) => {
+      s[k] = v; invalidar(); marcar();
+      if (k === "pendiente" && chk) actualizarPresion();
+    }, "corto");
     i.disabled = !activo;
-    const e_marcar = () => i.classList.toggle("incognita", activo && k !== "h1" && (s[k] === null || s[k] === undefined));
-    e_marcar();
+    const marcar = () => i.classList.toggle("incognita", activo && k !== "h1" && (s[k] === null || s[k] === undefined));
+    marcar();
     td(i);
   }
-  const chk = el("input", { type: "checkbox", checked: !!s.presion, onchange: (e) => { s.presion = e.target.checked; invalidar(); } });
-  chk.disabled = s.tipo !== "R";
-  td(chk);
+  // "S a presión": opción de cálculo solo en rectangulares con la pendiente como incógnita
+  const celda = td();
+  const actualizarPresion = () => {
+    const habil = s.pendiente === null || s.pendiente === undefined;
+    chk.disabled = !habil;
+    chk.title = habil ? "Calcular la pendiente a sección llena (a presión)" : "Solo se usa si la pendiente está vacía (es la incógnita)";
+  };
+  if (s.tipo === "R") {
+    chk = el("input", { type: "checkbox", checked: !!s.presion, onchange: (e) => { s.presion = e.target.checked; invalidar(); } });
+    celda.append(chk);
+    actualizarPresion();
+  } else {
+    celda.title = s.tipo === "C"
+      ? "En circulares la condición a presión es un resultado: se marca si el caño dado no alcanza"
+      : "No aplica a trapeciales";
+    celda.className = "na";
+    celda.textContent = "—";
+  }
   td(inputNum(n.v_fija, (v) => { n.v_fija = v; invalidar(); }, "corto"));
   td(inputNum(n.tv_fijo, (v) => { n.tv_fijo = v; invalidar(); }, "corto"));
 
@@ -136,31 +204,30 @@ function filaNodo(n, idx) {
       if (t === null) return;
       try { n.isocronas = isoDesdeTexto(t); invalidar(); renderDatos(); } catch (e) { mensaje(e.message, true); }
     } }, "⋯"),
-    el("button", { title: "Eliminar nodo", onclick: () => { obra.nodos.splice(idx, 1); invalidar(); renderDatos(); } }, "✕"),
+    el("button", { title: "Eliminar nodo", onclick: () => { obra.nodos.splice(idx, 1); invalidar(); renderDatos(); renderFiltro(); } }, "✕"),
   );
   return tr;
 }
 
 function renderDatos() {
-  const tb = $("#tabla-nodos tbody");
-  tb.replaceChildren(...obra.nodos.map(filaNodo));
+  $("#tabla-nodos tbody").replaceChildren(...obra.nodos.map(filaNodo));
 }
 
 // ---------------------------------------------------------------- lluvia y parámetros
 function renderParametros() {
   $("#nombre").value = obra.nombre || "";
   const p = obra.parametros;
-  $("#p-modo").value = p.modo_tv;
-  $("#p-tv").value = p.tv_constante;
-  $("#p-dllv").value = p.duracion_lluvia;
-  $("#p-tini").value = p.t_inicio;
-  $("#p-dmin").value = p.diametro_min;
-  $("#p-paso").value = p.paso_comercial;
+  $("#p-modo").value = p.modo_tv || "L/V";
+  $("#p-tv").value = p.tv_constante ?? "";
+  $("#p-dllv").value = p.duracion_lluvia ?? "";
+  $("#p-tini").value = p.t_inicio ?? "";
+  $("#p-dmin").value = p.diametro_min ?? "";
+  $("#p-paso").value = p.paso_comercial ?? "";
   const ll = obra.lluvia || {};
   const c = ll.coeficientes || [null, null, null];
   $("#ll-a").value = c[0] ?? ""; $("#ll-b").value = c[1] ?? ""; $("#ll-c").value = c[2] ?? "";
   $("#ll-tabla").textContent = ll.coeficientes ? ""
-    : ll.valores ? `Se usa una tabla de ${ll.valores.length} valores (${ll.nombre || "importada"}${ll.formula ? " — " + ll.formula : ""}). Completá a y b para reemplazarla por la fórmula.`
+    : ll.valores && ll.valores.length ? `Se usa una tabla de ${ll.valores.length} valores (${ll.nombre || "importada"}${ll.formula ? " — " + ll.formula : ""}). Completá a y b para reemplazarla por la fórmula.`
     : "Sin curva de lluvia.";
   graficoLluvia();
 }
@@ -196,122 +263,6 @@ function enlazarParametros() {
   }
 }
 
-// ---------------------------------------------------------------- gráficos SVG
-function grafico(svg, series, { xlabel = "", ylabel = "", marcas = [] } = {}) {
-  const [W, H] = svg.viewBox.baseVal ? [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height] : [600, 260];
-  const m = { l: 56, r: 14, t: 12, b: 38 };
-  const xs = series.flatMap((s) => s.x), ys = series.flatMap((s) => s.y).concat(marcas.map((k) => k.y));
-  if (!xs.length) { svg.replaceChildren(); return; }
-  const xmin = Math.min(...xs), xmax = Math.max(...xs), ymax = Math.max(...ys, 1e-9) * 1.08;
-  const X = (x) => m.l + (x - xmin) / (xmax - xmin || 1) * (W - m.l - m.r);
-  const Y = (y) => H - m.b - y / ymax * (H - m.t - m.b);
-  const ns = "http://www.w3.org/2000/svg";
-  const e = (tag, a, txt) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (txt !== undefined) n.textContent = txt; return n; };
-  const hijos = [];
-  const pasoY = niceStep(ymax / 5);
-  for (let y = 0; y <= ymax; y += pasoY) {
-    hijos.push(e("line", { x1: m.l, x2: W - m.r, y1: Y(y), y2: Y(y), class: "eje", "stroke-width": y === 0 ? 1 : 0.5 }));
-    hijos.push(e("text", { x: m.l - 6, y: Y(y) + 4, "text-anchor": "end" }, +y.toFixed(4)));
-  }
-  const pasoX = niceStep((xmax - xmin) / 8);
-  for (let x = Math.ceil(xmin / pasoX) * pasoX; x <= xmax; x += pasoX) {
-    hijos.push(e("text", { x: X(x), y: H - m.b + 16, "text-anchor": "middle" }, x));
-  }
-  hijos.push(e("text", { x: (W + m.l) / 2, y: H - 4, "text-anchor": "middle" }, xlabel));
-  hijos.push(e("text", { x: 12, y: H / 2, transform: `rotate(-90 12 ${H / 2})`, "text-anchor": "middle" }, ylabel));
-  for (const s of series) {
-    const d = s.x.map((x, i) => `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(s.y[i]).toFixed(1)}`).join("");
-    hijos.push(e("path", { d, class: s.clase || "serie" }));
-  }
-  for (const k of marcas) {
-    hijos.push(e("circle", { cx: X(k.x), cy: Y(k.y), r: 4.5, class: k.clase || "punto" }));
-    hijos.push(e("text", { x: X(k.x) + 8, y: Y(k.y) - 8 }, k.texto || ""));
-  }
-  svg.replaceChildren(...hijos);
-}
-function niceStep(v) {
-  const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
-  for (const f of [1, 2, 2.5, 5, 10]) if (f * p >= v) return f * p;
-  return 10 * p;
-}
-function graficoLluvia() {
-  const v = valoresLluvia();
-  grafico($("#graf-lluvia"), [{ x: v.map((_, i) => i + 1), y: v }], { xlabel: "Duración d (min)", ylabel: "I (mm/h)" });
-}
-
-// ---------------------------------------------------------------- resultados
-function renderResultados() {
-  const tb = $("#tabla-res tbody");
-  $("#res-vacio").hidden = !!resultados;
-  if (!resultados) { tb.replaceChildren(); return; }
-  const tramo = Object.fromEntries(obra.nodos.map((n) => [n.id, n.tramo]));
-  tb.replaceChildren(...resultados.nodos.map((r) => {
-    const h = r.hidraulica || {}, c = r.clasico || {};
-    const dif = c.q ? ((r.q_max - c.q) / c.q * 100) : null;
-    const tdn = (v) => el("td", { class: "num" }, v);
-    return el("tr", { class: "clic", title: "Ver hidrograma", onclick: () => { $("#sel-nodo").value = r.id; mostrarTab("hidrograma"); graficoHidrograma(); } },
-      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area, 2)),
-      tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), el("td", {}, h.tipo || ""), tdn(h.nc ?? ""), tdn(fmt(h.dimension, 2)),
-      tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
-      el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
-      tdn(fmt(r.q_sumidero, 1)),
-      el("td", {}, h.presion ? "SÍ" : ""),
-      tdn(fmt(c.q, 3)), tdn(c.tc ?? ""), tdn(dif === null ? "" : dif.toFixed(1)),
-      el("td", { class: "avisos" }, [...new Set([...(r.avisos || []), ...(c.avisos || [])])].join("; ")));
-  }));
-  const sel = $("#sel-nodo");
-  const actual = sel.value;
-  sel.replaceChildren(...resultados.nodos.map((r) => el("option", { value: r.id }, `Nodo ${r.id}${tramo[r.id] ? " — " + tramo[r.id] : ""}`)));
-  if (actual && resultados.nodos.some((r) => String(r.id) === actual)) sel.value = actual;
-  graficoHidrograma();
-}
-
-function graficoHidrograma() {
-  if (!resultados) return;
-  const r = resultados.nodos.find((x) => String(x.id) === $("#sel-nodo").value) || resultados.nodos[0];
-  if (!r) return;
-  const x = r.q.map((_, i) => i + 1);
-  const marcas = [{ x: r.t_q_max, y: r.q_max, texto: `Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
-  if (r.clasico && r.clasico.tc) marcas.push({ x: r.clasico.tc, y: r.clasico.q, clase: "punto2", texto: `clásico ${fmt(r.clasico.q, 3)}` });
-  grafico($("#graf-hid"), [{ x, y: r.q }], { xlabel: "Duración de la lluvia t (min)", ylabel: "Q (m³/s)", marcas });
-  const n = obra.nodos.find((k) => k.id === r.id);
-  $("#hid-info").textContent = `Q(t) = C·A(t)·I(t) / 360 para el nodo ${r.id}` +
-    (n && n.anteriores.length ? ` (recibe de ${n.anteriores.join(", ")})` : "") +
-    `. Área acumulada ${fmt(r.area, 2)} ha. Punto naranja: método clásico (Tc = ${r.clasico?.tc ?? "-"} min).`;
-}
-
-// ---------------------------------------------------------------- pestañas y acciones
-function mostrarTab(t) {
-  document.querySelectorAll(".pestanas button").forEach((b) => b.classList.toggle("activa", b.dataset.tab === t));
-  document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("activa", s.id === `tab-${t}`));
-}
-
-function cargar(o, texto) {
-  obra = o;
-  resultados = null;
-  $("#btn-resultados").disabled = true;
-  $("#btn-pdf").disabled = true;
-  renderParametros(); renderDatos(); renderResultados();
-  guardarLocal();
-  const av = o.avisos_carga || [];
-  if (texto) mensaje(texto + (av.length ? "\nValores por defecto usados:\n" + av.join("\n") : ""));
-}
-
-async function calcular() {
-  try {
-    const r = await postJSON("/api/calcular", obra);
-    resultados = await r.json();
-    $("#btn-resultados").disabled = false;
-    $("#btn-pdf").disabled = false;
-    renderResultados();
-    mostrarTab("resultados");
-    const avisos = resultados.nodos.filter((n) => n.avisos.length).length;
-    const obraAv = resultados.avisos_obra || [];
-    mensaje(`${resultados.nodos.length} nodos calculados` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos)` : "") +
-      (obraAv.length ? "\n" + obraAv.join("\n") : ""), false);
-  } catch (e) { mensaje(e.message, true); }
-}
-
 async function renderConstantes() {
   try {
     const lista = await (await api("/api/constantes")).json();
@@ -320,15 +271,356 @@ async function renderConstantes() {
   } catch (_) { /* informativo */ }
 }
 
+// ---------------------------------------------------------------- gráfico de líneas (SVG + leyenda y tooltip HTML)
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, a = {}, txt) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in a) n.setAttribute(k, a[k]);
+  if (txt !== undefined) n.textContent = txt;
+  return n;
+}
+function pasoLindo(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
+  for (const f of [1, 2, 2.5, 5, 10]) if (f * p >= v) return f * p;
+  return 10 * p;
+}
+function fmtEje(v, paso) {
+  const mant = paso / Math.pow(10, Math.floor(Math.log10(paso)));
+  const dec = Math.max(0, Math.ceil(-Math.log10(paso) - 1e-9) + (mant === 2.5 ? 1 : 0));
+  return v.toFixed(Math.min(dec, 4));
+}
+
+/**
+ * series: [{id, nombre, y: [..], slot (1..8) | null (gris), ancho}]  — x = 1..N
+ * opciones: {xlabel, ylabel, unidad, verticales: [{x, slot, texto}], puntos: [{x, y, slot}],
+ *            leyenda: [{slot | null, texto, guion}], extraTooltip(i) -> [texto], alClic(id)}
+ */
+function graficoLineas(cont, series, op = {}) {
+  cont.replaceChildren();
+  if (!series.length || !series[0].y.length) return;
+  // el viewBox usa el ancho real para que los textos queden en 12 px en cualquier pantalla
+  const W = Math.max(320, Math.round(cont.clientWidth || 900));
+  const H = cont.classList.contains("chico")
+    ? Math.round(Math.min(300, Math.max(200, W * 0.5)))
+    : Math.round(Math.min(440, Math.max(260, W * 0.55)));
+  const N = Math.max(...series.map((s) => s.y.length));
+  let ymax = Math.max(1e-9, ...series.flatMap((s) => s.y), ...(op.puntos || []).map((p) => p.y));
+  const pasoY = pasoLindo(ymax / 5);
+  ymax = Math.ceil(ymax / pasoY) * pasoY;
+  const etiquetasY = [];
+  for (let v = 0; v <= ymax + pasoY / 2; v += pasoY) etiquetasY.push([v, fmtEje(v, pasoY)]);
+  const anchoEtiqueta = Math.max(...etiquetasY.map(([, t]) => t.length)) * 7.5;
+  const m = { l: Math.round(anchoEtiqueta + 16), r: 16, t: 26, b: 42 };
+  const X = (x) => m.l + (x - 1) / Math.max(1, N - 1) * (W - m.l - m.r);
+  const Y = (y) => H - m.b - y / ymax * (H - m.t - m.b);
+
+  // leyenda (HTML, fuera del área de dibujo)
+  if (op.leyenda && op.leyenda.length) {
+    cont.append(el("div", { class: "leyenda" }, ...op.leyenda.map((l) =>
+      el("span", { class: "item" }, el("span", { class: `muestra ${l.guion ? "guion" : ""}`, style: `--c: ${l.slot ? `var(--s${l.slot})` : "var(--gris-serie)"}` }), l.texto))));
+  }
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "grafico", role: "img", "aria-label": op.titulo || "Gráfico" });
+  // grilla y ejes
+  for (const [v, t] of etiquetasY) {
+    svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: v === 0 ? "eje base" : "eje" }));
+    svg.append(svgEl("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end", class: "tick" }, t));
+  }
+  const pasoX = pasoLindo((N - 1) / Math.max(2, Math.floor((W - m.l - m.r) / 70)));
+  for (let x = pasoX; x <= N; x += pasoX) {
+    svg.append(svgEl("line", { x1: X(x), x2: X(x), y1: H - m.b, y2: H - m.b + 4, class: "eje base" }));
+    svg.append(svgEl("text", { x: X(x), y: H - m.b + 18, "text-anchor": "middle", class: "tick" }, x));
+  }
+  svg.append(svgEl("text", { x: m.l, y: 14, class: "titulo-eje" }, op.ylabel || ""));
+  svg.append(svgEl("text", { x: W - m.r, y: H - 6, "text-anchor": "end", class: "titulo-eje" }, op.xlabel || ""));
+
+  // verticales (referencias en el tiempo)
+  for (const v of op.verticales || []) {
+    svg.append(svgEl("line", { x1: X(v.x), x2: X(v.x), y1: m.t, y2: H - m.b, class: "vertical", style: `stroke: var(--s${v.slot})` }));
+  }
+  // series: primero las grises, después las de color
+  const caminos = new Map();
+  const ordenadas = [...series].sort((a, b) => (a.slot ? 1 : 0) - (b.slot ? 1 : 0));
+  for (const s of ordenadas) {
+    const d = s.y.map((y, i) => `${i ? "L" : "M"}${X(i + 1).toFixed(1)},${Y(y).toFixed(1)}`).join("");
+    const p = svgEl("path", { d, class: s.slot ? "serie" : "serie gris", style: s.slot ? `stroke: var(--s${s.slot})` : "" });
+    caminos.set(s.id, p);
+    svg.append(p);
+  }
+  for (const p of op.puntos || []) {
+    svg.append(svgEl("circle", { cx: X(p.x), cy: Y(p.y), r: 5, class: "punto", style: `fill: var(--s${p.slot})` }));
+  }
+
+  // capa de interacción: cruz + tooltip
+  const cruz = svgEl("line", { y1: m.t, y2: H - m.b, class: "cruz", visibility: "hidden" });
+  svg.append(cruz);
+  const zona = svgEl("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, class: "zona" });
+  svg.append(zona);
+  const tip = el("div", { class: "tooltip", hidden: true });
+  const muchas = series.length > MAX_COLORES;
+  let resaltada = null;
+  const resaltar = (id) => {
+    if (resaltada === id) return;
+    if (resaltada !== null) caminos.get(resaltada)?.classList.remove("resaltada");
+    resaltada = id;
+    if (id !== null) { const p = caminos.get(id); p.classList.add("resaltada"); p.parentNode.insertBefore(p, cruz); }
+  };
+  const aVista = (ev) => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  };
+  zona.addEventListener("pointermove", (ev) => {
+    const p = aVista(ev);
+    const i = Math.min(N - 1, Math.max(0, Math.round((p.x - m.l) / (W - m.l - m.r) * (N - 1))));
+    cruz.setAttribute("x1", X(i + 1)); cruz.setAttribute("x2", X(i + 1)); cruz.setAttribute("visibility", "visible");
+    const filas = [];
+    if (muchas) {
+      // la curva más cercana al puntero
+      let mejor = null, dist = Infinity;
+      for (const s of series) { const d = Math.abs(Y(s.y[i]) - p.y); if (d < dist) { dist = d; mejor = s; } }
+      resaltar(mejor.id);
+      filas.push([mejor.nombre, `${fmt(mejor.y[i], 3)} ${op.unidad || ""}`, null]);
+      if (mejor.detalle) filas.push(["", mejor.detalle, null]);
+    } else {
+      for (const s of [...series].sort((a, b) => b.y[i] - a.y[i])) filas.push([s.nombre, `${fmt(s.y[i], 3)} ${op.unidad || ""}`, s.slot]);
+    }
+    for (const t of op.extraTooltip ? op.extraTooltip(i) : []) filas.push(["", t, null]);
+    tip.replaceChildren(el("div", { class: "tt-x" }, `t = ${i + 1} min`),
+      ...filas.map(([n, v, slot]) => el("div", { class: "tt-fila" },
+        slot ? el("span", { class: "muestra", style: `--c: var(--s${slot})` }) : "", el("b", {}, v), " ", n)));
+    tip.hidden = false;
+    const r = cont.getBoundingClientRect();
+    const izq = ev.clientX - r.left + 14;
+    tip.style.left = `${Math.min(izq, r.width - tip.offsetWidth - 4)}px`;
+    tip.style.top = `${ev.clientY - r.top + 14}px`;
+  });
+  zona.addEventListener("pointerleave", () => { cruz.setAttribute("visibility", "hidden"); tip.hidden = true; resaltar(null); });
+  if (op.alClic) zona.addEventListener("click", () => { if (resaltada !== null) op.alClic(resaltada); });
+  const marco = el("div", { class: "marco" }, svg, tip);
+  cont.append(marco);
+}
+
+function graficoLluvia() {
+  const v = valoresLluvia();
+  graficoLineas($("#graf-lluvia"), [{ id: "I", nombre: "I(d)", y: v, slot: 1 }],
+    { xlabel: "Duración d (min)", ylabel: "I (mm/h)", unidad: "mm/h", titulo: "Curva de lluvia" });
+}
+
+// ---------------------------------------------------------------- filtro de nodos
+function idsObra() { return obra ? obra.nodos.map((n) => n.id) : []; }
+function nodosFinales() {
+  const descargan = new Set(obra.nodos.flatMap((n) => n.anteriores));
+  return idsObra().filter((id) => !descargan.has(id));
+}
+function aguasArribaDe(id) {
+  const porId = new Map(obra.nodos.map((n) => [n.id, n]));
+  const out = new Set(), pila = [id];
+  while (pila.length) {
+    const k = pila.pop();
+    if (out.has(k) || !porId.has(k)) continue;
+    out.add(k);
+    pila.push(...porId.get(k).anteriores);
+  }
+  return out;
+}
+function parsearRangos(t) {
+  const ids = new Set();
+  for (const parte of t.split(/[,;\s]+/).filter(Boolean)) {
+    const r = parte.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (r) { for (let k = +r[1]; k <= +r[2]; k++) ids.add(k); }
+    else if (!isNaN(+parte)) ids.add(+parte);
+  }
+  return ids;
+}
+function visibles() {
+  const ids = idsObra();
+  return filtro === null ? ids : ids.filter((id) => filtro.has(id));
+}
+function fijarFiltro(conjunto, texto = null) {
+  filtro = conjunto === null ? null : new Set([...conjunto].filter((id) => idsObra().includes(id)));
+  // colores estables: cada nodo conserva su slot mientras siga visible
+  const vis = new Set(visibles());
+  for (const id of [...colorDe.keys()]) if (!vis.has(id)) colorDe.delete(id);
+  if (vis.size <= MAX_COLORES) {
+    for (const id of vis) {
+      if (colorDe.has(id)) continue;
+      const usados = new Set(colorDe.values());
+      for (let s = 1; s <= MAX_COLORES; s++) if (!usados.has(s)) { colorDe.set(id, s); break; }
+    }
+  }
+  $("#f-texto").value = texto ?? (filtro === null ? "" : [...filtro].sort((a, b) => a - b).join(", "));
+  renderFiltro(); renderResultados(); graficoHidrograma();
+}
+function renderFiltro() {
+  if (!obra) return;
+  const ids = idsObra();
+  const sel = $("#f-arriba");
+  const actual = sel.value;
+  sel.replaceChildren(el("option", { value: "" }, "—"), ...ids.map((id) => el("option", { value: id }, `Nodo ${id}`)));
+  sel.value = ids.map(String).includes(actual) ? actual : "";
+  const vis = new Set(visibles());
+  $("#f-casillas").replaceChildren(...ids.map((id) => el("label", {},
+    el("input", { type: "checkbox", checked: vis.has(id), onchange: (e) => {
+      const s = new Set(visibles());
+      if (e.target.checked) s.add(id); else s.delete(id);
+      fijarFiltro(s.size === ids.length ? null : s);
+    } }), ` ${id}`)));
+  $("#f-contador").textContent = `Mostrando ${vis.size} de ${ids.length} nodos`;
+}
+function enlazarFiltro() {
+  document.querySelectorAll("[data-rapido]").forEach((b) => b.addEventListener("click", () => {
+    $("#f-arriba").value = "";
+    if (b.dataset.rapido === "todos") fijarFiltro(null);
+    else if (b.dataset.rapido === "ninguno") fijarFiltro(new Set());
+    else fijarFiltro(new Set(nodosFinales()));
+  }));
+  $("#f-texto").addEventListener("change", (e) => {
+    $("#f-arriba").value = "";
+    const t = e.target.value.trim();
+    fijarFiltro(t ? parsearRangos(t) : null, t);
+  });
+  $("#f-arriba").addEventListener("change", (e) => {
+    if (e.target.value === "") fijarFiltro(null);
+    else fijarFiltro(aguasArribaDe(+e.target.value));
+  });
+}
+
+// ---------------------------------------------------------------- resultados
+const DESC_VISTA = {
+  completo: "Método variable en el tiempo (hidrograma): Qmáx sobre todas las duraciones, igual al sistema antiguo. Es el resultado de diseño.",
+  simplificado: "Método de áreas fijas (clásico): Q = C·A acumulada·I(Tc)/360, igual a Libro1.xlsx. Solo como referencia.",
+  comparacion: "Caudal y conducto de los dos métodos, lado a lado.",
+};
+function seccionTexto(h) {
+  if (!h) return "";
+  const dim = h.tipo === "C" ? `D ${fmt(h.dimension, 2)}` : `B ${fmt(h.dimension, 2)}`;
+  return `${h.tipo}${h.nc > 1 ? " ×" + h.nc : ""} ${dim}`;
+}
+function renderResultados() {
+  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
+  $("#vista-desc").textContent = DESC_VISTA[vista];
+  const thead = $("#tabla-res thead"), tb = $("#tabla-res tbody");
+  $("#res-vacio").hidden = !!resultados;
+  if (!resultados || !obra) { thead.replaceChildren(); tb.replaceChildren(); return; }
+  const tramo = Object.fromEntries(obra.nodos.map((n) => [n.id, n.tramo]));
+  const vis = new Set(visibles());
+  const filas = resultados.nodos.filter((r) => vis.has(r.id));
+  const tdn = (v) => el("td", { class: "num" }, v ?? "");
+  const avisos = (lista) => el("td", { class: "avisos" }, [...new Set(lista || [])].join("; "));
+  let cab, fila;
+  if (vista === "completo") {
+    cab = ["Nodo", "Tramo", "A acum. (ha)", "Qmáx (m³/s)", "T Qmáx (min)", "Sección", "Tirante (m)", "V (m/s)", "Pend. (‰)", "Retardo (min)", "Sumidero (l/s)", "A presión", "Avisos"];
+    fila = (r) => { const h = r.hidraulica || {}; return [
+      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area, 2)), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max),
+      el("td", {}, seccionTexto(r.hidraulica)), tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
+      el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
+      tdn(fmt(r.q_sumidero, 1)), el("td", {}, h.presion ? "SÍ" : ""), avisos(r.avisos)]; };
+  } else if (vista === "simplificado") {
+    cab = ["Nodo", "Tramo", "A acum. (ha)", "C equiv.", "Tc (min)", "I (mm/h)", "Q (m³/s)", "Sección", "Tirante (m)", "V (m/s)", "Pend. (‰)", "Tv (min)", "A presión", "Avisos"];
+    fila = (r) => { const c = r.clasico || {}, h = c.hidraulica || {}; return [
+      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(c.area, 2)), tdn(fmt(c.c_eq, 3)), tdn(c.tc), tdn(fmt(c.intensidad, 2)),
+      tdn(fmt(c.q, 3)), el("td", {}, seccionTexto(c.hidraulica)), tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
+      el("td", { class: "num", title: `Origen del Tv: ${c.origen_tv}` }, `${c.tv ?? ""}${c.origen_tv && c.origen_tv !== "L/V" ? " *" : ""}`),
+      el("td", {}, h.presion ? "SÍ" : ""), avisos(c.avisos)]; };
+  } else {
+    cab = ["Nodo", "Tramo", "Q completo (m³/s)", "T Qmáx (min)", "Q simplificado (m³/s)", "Tc (min)", "Diferencia (%)", "Sección completo", "Sección simplificado"];
+    fila = (r) => { const c = r.clasico || {};
+      const dif = c.q ? (r.q_max - c.q) / c.q * 100 : null;
+      const sc = seccionTexto(r.hidraulica), ss = seccionTexto(c.hidraulica);
+      return [tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), tdn(fmt(c.q, 3)), tdn(c.tc),
+        el("td", { class: `num ${dif > 0.05 ? "destacado" : ""}` }, dif === null ? "" : dif.toFixed(1)),
+        el("td", {}, sc), el("td", { class: sc !== ss ? "destacado" : "" }, ss)]; };
+  }
+  thead.replaceChildren(el("tr", {}, ...cab.map((c) => el("th", {}, c))));
+  tb.replaceChildren(...filas.map((r) => el("tr", { class: "clic", title: "Ver el hidrograma de este nodo",
+    onclick: () => { fijarFiltro(new Set([r.id])); mostrarTab("hidrograma"); } }, ...fila(r))));
+}
+
+function graficoHidrograma() {
+  const cont = $("#graf-hid");
+  $("#hid-vacio").hidden = !!resultados;
+  if (!resultados || !obra) { cont.replaceChildren(); $("#hid-info").textContent = ""; return; }
+  const vis = new Set(visibles());
+  const nodos = resultados.nodos.filter((r) => vis.has(r.id));
+  if (!nodos.length) { cont.replaceChildren(el("p", { class: "nota" }, "No hay nodos seleccionados en el filtro.")); $("#hid-info").textContent = ""; return; }
+  const int = resultados.intensidad;
+  if (nodos.length === 1) {
+    const r = nodos[0], c = r.clasico || {};
+    const n = obra.nodos.find((k) => k.id === r.id);
+    const leyenda = [{ slot: 1, texto: `Completo: Q(t) — Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
+    const verticales = [{ x: r.t_q_max, slot: 1 }];
+    const puntos = [{ x: r.t_q_max, y: r.q_max, slot: 1 }];
+    if (c.tc && c.tc <= r.q.length) {
+      leyenda.push({ slot: 2, guion: true, texto: `Simplificado: Q ${fmt(c.q, 3)} m³/s con Tc ${c.tc} min` });
+      verticales.push({ x: c.tc, slot: 2 });
+      puntos.push({ x: c.tc, y: c.q, slot: 2 });
+    }
+    graficoLineas(cont, [{ id: r.id, nombre: `Q nodo ${r.id}`, y: r.q, slot: 1 }], {
+      xlabel: "Duración de la lluvia t (min)", ylabel: "Q (m³/s)", unidad: "m³/s", leyenda, verticales, puntos,
+      titulo: `Hidrograma del nodo ${r.id}`, extraTooltip: (i) => [`I = ${fmt(int[i], 1)} mm/h`],
+    });
+    $("#hid-info").textContent = `Nodo ${r.id}${n && n.anteriores.length ? ` (recibe de ${n.anteriores.join(", ")})` : ""}. Área acumulada ${fmt(r.area, 2)} ha.`;
+    return;
+  }
+  const muchos = nodos.length > MAX_COLORES;
+  const series = nodos.map((r) => ({
+    id: r.id, nombre: `Nodo ${r.id}`, y: r.q, slot: muchos ? null : colorDe.get(r.id),
+    detalle: `Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min`,
+  }));
+  const leyenda = muchos
+    ? [{ slot: null, texto: `${nodos.length} nodos — pasá el mouse por una curva para identificarla; clic para verla sola` }]
+    : nodos.map((r) => ({ slot: colorDe.get(r.id), texto: `Nodo ${r.id} — Qmáx ${fmt(r.q_max, 3)} en ${r.t_q_max} min` }));
+  graficoLineas(cont, series, {
+    xlabel: "Duración de la lluvia t (min)", ylabel: "Q (m³/s)", unidad: "m³/s", leyenda,
+    puntos: muchos ? [] : nodos.map((r) => ({ x: r.t_q_max, y: r.q_max, slot: colorDe.get(r.id) })),
+    titulo: "Hidrogramas superpuestos", alClic: (id) => fijarFiltro(new Set([id])),
+  });
+  $("#hid-info").textContent = muchos
+    ? "Con más de 8 nodos las curvas se dibujan en gris; filtrá hasta 8 para verlas en color."
+    : "Clic en una curva para ver el detalle de ese nodo.";
+}
+
+// ---------------------------------------------------------------- pestañas y acciones
+function mostrarTab(t) {
+  document.querySelectorAll(".pestanas button").forEach((b) => b.classList.toggle("activa", b.dataset.tab === t));
+  document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("activa", s.id === `tab-${t}`));
+  const f = $("#filtro");
+  f.hidden = !(t === "resultados" || t === "hidrograma");
+  if (!f.hidden) $(`#tab-${t}`).prepend(f);
+  if (t === "hidrograma") graficoHidrograma();
+  if (t === "lluvia") graficoLluvia();
+}
+
+async function calcular() {
+  try {
+    const r = await postJSON("/api/calcular", obra);
+    resultados = await r.json();
+    $("#btn-resultados").disabled = false;
+    $("#btn-pdf").disabled = false;
+    fijarFiltro(filtro);
+    mostrarTab("resultados");
+    const avisos = resultados.nodos.filter((n) => n.avisos.length || (n.clasico && n.clasico.avisos.length)).length;
+    const obraAv = resultados.avisos_obra || [];
+    mensaje(`${resultados.nodos.length} nodos calculados` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos)` : "") +
+      (obraAv.length ? "\n" + obraAv.join("\n") : ""), false);
+  } catch (e) { mensaje(e.message, true); }
+}
+
 function iniciar() {
   renderConstantes();
   document.querySelectorAll(".pestanas button").forEach((b) => b.addEventListener("click", () => mostrarTab(b.dataset.tab)));
+  document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => {
+    vista = b.dataset.vista; escribirLocal("racional.vista", vista); renderResultados();
+  }));
   enlazarParametros();
-  $("#sel-nodo").addEventListener("change", graficoHidrograma);
+  enlazarFiltro();
   $("#btn-calcular").addEventListener("click", calcular);
-  $("#btn-nueva").addEventListener("click", async () => {
-    if (obra && obra.nodos.length && !confirm("¿Descartar la obra actual y empezar desde el ejemplo?")) return;
-    cargar(await (await api("/api/plantilla")).json(), "Ejemplo cargado (Libro1).");
+  $("#btn-inicio").addEventListener("click", () => {
+    if (obra && sucio && !confirm("Hay cambios que no se guardaron en Excel. ¿Volver al inicio igual? (la obra queda disponible en «Continuar»)")) return;
+    mostrarInicio();
+  });
+  $("#op-vacia").addEventListener("click", () => cargar(obraVacia(), "Obra nueva: agregá nodos con «+ Agregar nodo»."));
+  $("#op-ejemplo").addEventListener("click", async () => {
+    try { cargar(await (await api("/api/plantilla")).json(), "Ejemplo cargado (Libro1)."); } catch (e) { mensaje(e.message, true); }
   });
   $("#btn-agregar").addEventListener("click", () => {
     const ult = obra.nodos[obra.nodos.length - 1];
@@ -336,9 +628,9 @@ function iniciar() {
     obra.nodos.push({ id, conducto: "", cuenca: "", tramo: "", longitud: ult ? ult.longitud : 100, anteriores: [], isocronas: [],
       v_fija: null, tv_fijo: null,
       seccion: ult ? { ...ult.seccion } : { tipo: "C", nc: 1, n: 0.013, pendiente: 2, diametro: null, base: null, tirante: null, talud: null, presion: false, h1: null } });
-    invalidar(); renderDatos();
+    invalidar(); renderDatos(); renderFiltro();
   });
-  $("#btn-guardar").addEventListener("click", () => descargar("/api/exportar/obra", obra).catch((e) => mensaje(e.message, true)));
+  $("#btn-guardar").addEventListener("click", () => descargar("/api/exportar/obra", obra).then(() => { sucio = false; }).catch((e) => mensaje(e.message, true)));
   $("#btn-resultados").addEventListener("click", () => descargar("/api/exportar/resultados", obra).catch((e) => mensaje(e.message, true)));
   $("#btn-pdf").addEventListener("click", () => descargar("/api/exportar/pdf", obra).catch((e) => mensaje(e.message, true)));
   $("#in-excel").addEventListener("change", async (e) => {
@@ -348,7 +640,7 @@ function iniciar() {
     catch (err) { mensaje(err.message, true); }
     e.target.value = "";
   });
-  $("#btn-legacy").addEventListener("click", () => $("#dlg-legacy").showModal());
+  $("#op-legacy").addEventListener("click", () => $("#dlg-legacy").showModal());
   $("#dlg-legacy").addEventListener("close", async () => {
     if ($("#dlg-legacy").returnValue !== "ok") return;
     const files = $("#in-legacy").files;
@@ -360,11 +652,16 @@ function iniciar() {
     catch (err) { mensaje(err.message, true); }
     $("#in-legacy").value = "";
   });
-
-  let guardada = null;
-  try { guardada = JSON.parse(localStorage.getItem("racional.obra") || "null"); } catch (_) { guardada = null; }
-  if (guardada && guardada.nodos) cargar(guardada);
-  else api("/api/plantilla").then((r) => r.json()).then((o) => cargar(o)).catch((e) => mensaje(e.message, true));
+  let espera = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      if (!obra) return;
+      if ($("#tab-lluvia").classList.contains("activa")) graficoLluvia();
+      if ($("#tab-hidrograma").classList.contains("activa")) graficoHidrograma();
+    }, 150);
+  });
+  mostrarInicio();
 }
 
 iniciar();
