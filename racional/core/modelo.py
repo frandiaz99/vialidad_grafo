@@ -76,6 +76,45 @@ class Obra:
     lluvia: CurvaIDF | None = None
     parametros: Parametros = field(default_factory=Parametros)
     avisos: list[str] = field(default_factory=list)  # parámetros de obra completados por defecto
+    # Todas las curvas de lluvia de la obra (una por recurrencia); ``lluvia`` es la seleccionada
+    curvas_lluvia: list[CurvaIDF] = field(default_factory=list)
 
     def agregar(self, nodo: Nodo) -> None:
         self.nodos[nodo.id] = nodo
+
+    def fijar_curvas(self, curvas: list[CurvaIDF], seleccion: str | None = None) -> None:
+        """Guarda las curvas (con nombres únicos) y selecciona una por nombre o recurrencia."""
+        usados: set[str] = set()
+        for k, c in enumerate(curvas, start=1):
+            base = c.nombre or f"Curva {k}"
+            nombre, n = base, 2
+            while nombre in usados:
+                nombre, n = f"{base} ({n})", n + 1
+            c.nombre = nombre
+            usados.add(nombre)
+        self.curvas_lluvia = list(curvas)
+        self.lluvia = buscar_curva(self.curvas_lluvia, seleccion) if seleccion else (curvas[0] if curvas else None)
+        if self.lluvia is None and curvas:
+            raise ValueError(f"No hay una curva de lluvia '{seleccion}'. Disponibles: "
+                             + ", ".join(c.nombre for c in curvas))
+
+
+def _clave(texto: str) -> str:
+    return "".join(ch for ch in str(texto).lower() if ch.isalnum())
+
+
+def buscar_curva(curvas: list[CurvaIDF], buscado) -> CurvaIDF | None:
+    """Por nombre exacto (sin mayúsculas ni signos) o, si no, por el número de la recurrencia
+    ("10", "R=10", "R = 10 años" encuentran la curva "R=10")."""
+    import re
+
+    b = _clave(buscado)
+    for c in curvas:
+        if _clave(c.nombre) == b:
+            return c
+    num = re.findall(r"\d+", str(buscado))
+    if num:
+        for c in curvas:
+            if re.findall(r"\d+", c.nombre)[:1] == num[:1]:
+                return c
+    return None

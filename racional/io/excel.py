@@ -25,7 +25,7 @@ from openpyxl.utils import get_column_letter
 from ..core.constantes import CONSTANTES
 from ..core.hidraulica import SeccionSpec
 from ..core.lluvia import CurvaIDF
-from ..core.modelo import MODO_TV_CONSTANTE, MODO_TV_LV, Isocrona, Nodo, Obra, Parametros
+from ..core.modelo import MODO_TV_CONSTANTE, MODO_TV_LV, Isocrona, Nodo, Obra, Parametros, buscar_curva
 
 
 class ErrorPlanilla(ValueError):
@@ -80,7 +80,8 @@ PARAMETROS_OBRA = [
     ("t_inicio", "Tiempo de entrada por defecto (min)", 5),
     ("diametro_min", "Diámetro mínimo (m)", 0.0),
     ("paso_comercial", "Paso de diámetros comerciales (m)", 0.10),
-    ("recurrencia", "Recurrencia (columna de la hoja Lluvia)", ""),
+    ("recurrencia", "Recurrencia seleccionada (R)", ""),
+    ("lluvia_nombre", "Fórmula lluvia: nombre / recurrencia", "Fórmula"),
     ("lluvia_a", "Fórmula lluvia a  (I = a·d^b − c)", 343),
     ("lluvia_b", "Fórmula lluvia b", -0.481),
     ("lluvia_c", "Fórmula lluvia c", 12),
@@ -143,12 +144,19 @@ def leer_obra(path) -> Obra:
             avisos.append(f"Obra: '{titulos[clave]}' vacío, se usó {usado}")
     if modo == MODO_TV_CONSTANTE and "tv_constante" not in cargados:
         avisos.append(f"Obra: '{titulos['tv_constante']}' vacío, se usó 3 min")
-    obra.lluvia = _leer_lluvia(wb, p, par.duracion_lluvia)
+    curvas = _leer_lluvia(wb, p, par.duracion_lluvia, cargados)
     if _hoja(wb, "Lluvia") is None:
         faltan = [titulos[k] for k in ("lluvia_a", "lluvia_b", "lluvia_c") if k not in cargados]
         if faltan:
             avisos.append(f"Obra: sin hoja 'Lluvia' y sin {', '.join(repr(f) for f in faltan)}; "
-                          f"se usó la curva {obra.lluvia.formula}")
+                          f"se usó la curva {curvas[0].formula}")
+    seleccion = p.get("recurrencia") if "recurrencia" in cargados else None
+    if seleccion and buscar_curva(curvas, seleccion) is None:
+        raise ErrorPlanilla(f"No hay una curva de lluvia para la recurrencia {seleccion!r}. "
+                            f"Disponibles: {', '.join(c.nombre for c in curvas)}")
+    obra.fijar_curvas(curvas, seleccion)
+    if not seleccion and len(curvas) > 1:
+        avisos.append(f"Obra: 'Recurrencia seleccionada (R)' vacía, se usó {obra.lluvia.nombre}")
 
     ws = _hoja(wb, "Nodos")
     if ws is None:
@@ -274,31 +282,31 @@ def _leer_isocronas(wb, obra: Obra):
         obra.nodos[nid].isocronas = sorted(iso, key=lambda x: x.t)
 
 
-def _leer_lluvia(wb, p, dllv) -> CurvaIDF:
+def _leer_lluvia(wb, p, dllv, cargados) -> list[CurvaIDF]:
+    """Todas las curvas: una por columna de la hoja Lluvia, más la fórmula de la hoja Obra
+    (si se cargó, o si no hay hoja Lluvia)."""
+    curvas: list[CurvaIDF] = []
     ws = _hoja(wb, "Lluvia")
     if ws is not None:
         enc, filas = _filas(ws)
         titulos = next((list(r) for r in ws.iter_rows(values_only=True)
                         if any(isinstance(x, str) and x.strip() for x in r)), [])
-        cols = [k for k in range(1, len(enc)) if enc[k]]
-        if cols:
-            k = cols[0]
-            if p.get("recurrencia") not in (None, ""):
-                buscado = _norm(p["recurrencia"])
-                cand = [c for c in cols if buscado in enc[c] or enc[c].endswith(buscado)]
-                if not cand:
-                    raise ErrorPlanilla(f"La hoja 'Lluvia' no tiene la columna de recurrencia {p['recurrencia']!r}")
-                k = cand[0]
-            datos = [(int(_num(f[0])), _num(f[k])) for f in filas
-                     if isinstance(f[0], (int, float)) and k < len(f) and f[k] is not None]
-            datos.sort()
-            if datos and datos[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(datos, datos[1:])):
-                return CurvaIDF.desde_tabla([i for _, i in datos], nombre=str(titulos[k] or ""))
-            raise ErrorPlanilla("La hoja 'Lluvia' debe tener duraciones 1, 2, 3, ... minutos sin saltos")
-    a, b, c = _num(p["lluvia_a"]), _num(p["lluvia_b"]), _num(p["lluvia_c"], 0.0)
-    if a is None or b is None:
-        raise ErrorPlanilla("No hay hoja 'Lluvia' ni fórmula de lluvia en la hoja 'Obra'")
-    return CurvaIDF.desde_formula(a, b, c, duracion_max=dllv)
+        for k in [k for k in range(1, len(enc)) if enc[k]]:
+            datos = sorted((int(_num(f[0])), _num(f[k])) for f in filas
+                           if isinstance(f[0], (int, float)) and k < len(f) and f[k] is not None)
+            if not (datos and datos[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(datos, datos[1:]))):
+                raise ErrorPlanilla(f"Hoja 'Lluvia', columna {titulos[k]!r}: las duraciones deben ser 1, 2, 3, ... "
+                                    "minutos sin saltos")
+            curvas.append(CurvaIDF.desde_tabla([i for _, i in datos], nombre=str(titulos[k]).strip()))
+    if ws is None or {"lluvia_a", "lluvia_b"} <= cargados:
+        a, b, c = _num(p["lluvia_a"]), _num(p["lluvia_b"]), _num(p["lluvia_c"], 0.0)
+        if a is None or b is None:
+            raise ErrorPlanilla("No hay hoja 'Lluvia' ni fórmula de lluvia en la hoja 'Obra'")
+        curvas.append(CurvaIDF.desde_formula(a, b, c, duracion_max=dllv,
+                                             nombre=str(p.get("lluvia_nombre") or "Fórmula").strip()))
+    if not curvas:
+        raise ErrorPlanilla("La hoja 'Lluvia' no tiene columnas de intensidad")
+    return curvas
 
 
 # ---------------------------------------------------------------------------
@@ -337,11 +345,15 @@ def escribir_obra(obra: Obra, path) -> None:
         "nombre": obra.nombre, "modo_tv": par.modo_tv, "tv_constante": par.tv_constante,
         "duracion_lluvia": par.duracion_lluvia, "t_inicio": par.t_inicio,
         "diametro_min": seccion0.diametro_min, "paso_comercial": seccion0.paso_comercial,
-        "recurrencia": "", "lluvia_a": None, "lluvia_b": None, "lluvia_c": None,
+        "recurrencia": obra.lluvia.nombre if obra.lluvia else "", "lluvia_nombre": None,
+        "lluvia_a": None, "lluvia_b": None, "lluvia_c": None,
     }
-    coef = obra.lluvia.coeficientes if obra.lluvia else None
-    if coef:
-        valores.update(lluvia_a=coef[0], lluvia_b=coef[1], lluvia_c=coef[2])
+    curvas = obra.curvas_lluvia or ([obra.lluvia] if obra.lluvia else [])
+    formula = next((c for c in curvas if c.coeficientes), None)
+    tablas = [c for c in curvas if not c.coeficientes]
+    if formula:
+        a, b, c = formula.coeficientes
+        valores.update(lluvia_nombre=formula.nombre, lluvia_a=a, lluvia_b=b, lluvia_c=c)
     _encabezado(ws, ["Parámetro", "Valor"])
     ws.column_dimensions["A"].width = 44
     ws.column_dimensions["B"].width = 30
@@ -393,12 +405,11 @@ def escribir_obra(obra: Obra, path) -> None:
             for p in nodo.isocronas:
                 ws.append([nodo.id, p.t, p.area, p.c])
 
-    if obra.lluvia is not None and not coef:
+    if tablas:
         ws = wb.create_sheet("Lluvia")
-        nombre = obra.lluvia.nombre or "I (mm/h)"
-        _encabezado(ws, ["d (min)", nombre])
-        for d, i in enumerate(obra.lluvia.valores, start=1):
-            ws.append([d, round(float(i), 4)])
+        _encabezado(ws, ["d (min)"] + [c.nombre or "I (mm/h)" for c in tablas])
+        for d in range(1, max(c.duracion_max for c in tablas) + 1):
+            ws.append([d] + [round(float(c.valores[d - 1]), 4) if d <= c.duracion_max else None for c in tablas])
     wb.save(path)
 
 
@@ -406,6 +417,13 @@ def escribir_obra(obra: Obra, path) -> None:
 # H(m) = altura del conducto H1, H m = tirante)
 MUR_COLUMNAS = ["Nodo", "Tramo", "T  min", "A   ha", "C", "Qmáx.  m³/s", "TQmáx.  min", "Long.  m", "Pend. (x1000)",
                 "n Manning", "Tipo", "N°", "B(m)", "H(m)", "talud", "V m/s", "H   m"]
+
+
+def _seccion_texto(h) -> str:
+    if h is None:
+        return ""
+    dim = f"D {h.dimension:.2f}" if h.tipo == "C" else f"B {h.dimension:.2f}"
+    return f"{h.tipo}{' x' + str(h.nc) if h.nc > 1 else ''} {dim}"
 
 
 def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> None:
@@ -419,14 +437,14 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
     par = obra.parametros
     ws["A1"] = f"RESULTADOS - {obra.nombre}"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["I1"] = obra.lluvia.formula or obra.lluvia.nombre
+    ws["I1"] = f"Lluvia {obra.lluvia.nombre}" + (f": {obra.lluvia.formula}" if obra.lluvia.formula else "")
     ws["A2"] = ("Método completo (variable en el tiempo).  Tiempo de viaje: " + par.modo_tv
                 + (f" = {par.tv_constante} min" if par.modo_tv == MODO_TV_CONSTANTE else ""))
     if obra.avisos:
         ws["I2"] = "Avisos: " + "; ".join(obra.avisos)
         ws["I2"].font = Font(color="B3261E")
-    titulos = MUR_COLUMNAS + ["Conducto", "Cuenca", "Recibe de", "Q sumidero (l/s)", "Retardo (min)",
-                              "Origen del retardo", "A presión", "Avisos"]
+    titulos = MUR_COLUMNAS + ["Área propia (Ai) [ha]", "Conducto", "Cuenca", "Recibe de", "Q sumidero (l/s)",
+                              "Retardo (min)", "Origen del retardo", "A presión", "Avisos"]
     _encabezado(ws, titulos, fila=4)
     for texto, desde, hasta in (("Secciones", 11, 15), ("Adicionales (sistema nuevo)", 18, len(titulos))):
         ws.merge_cells(start_row=3, start_column=desde, end_row=3, end_column=hasta)
@@ -443,7 +461,7 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
             h.tipo.lower() if h else None, h.nc if h else None, round(h.dimension, 3) if h else None,
             h.h1 if h else None, round(h.talud, 3) if h and h.tipo == "T" else None,
             round(h.velocidad, 3) if h else None, round(h.tirante, 3) if h else None,
-            nodo.conducto, nodo.cuenca, ", ".join(map(str, nodo.anteriores)),
+            round(nodo.area_propia, 4), nodo.conducto, nodo.cuenca, ", ".join(map(str, nodo.anteriores)),
             round(r.q_sumidero, 2), r.tr, r.origen_tv, ("SÍ" if h.presion else "") if h else None,
             "; ".join(r.avisos),
         ])
@@ -451,21 +469,35 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
 
     if res_c is not None:
         ws = wb.create_sheet("Clásico")
-        _encabezado(ws, ["Nodo", "A acum. (ha)", "C equivalente", "Tc (min)", "I (mm/h)", "Q (m³/s)",
-                         "Tipo", "D / B (m)", "Tirante (m)", "V (m/s)", "Tv (min)", "Origen del Tv", "Avisos"])
+        _encabezado(ws, ["Nodo", "Tramo", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]",
+                         "Coef. de escorrentía equivalente (Ceq)", "Tc propio (Tci) [min]", "Tc acumulado (Tcf) [min]",
+                         "Intensidad (I) [mm/h]", "Caudal (Q) [m³/s]", "Tipo", "Diámetro o base (D / B) [m]",
+                         "Tirante (h) [m]", "Velocidad (V) [m/s]", "Tiempo de viaje (Tv) [min]", "Origen del Tv", "Avisos"])
         for nid in orden:
-            r = res_c[nid]
+            nodo, r = obra.nodos[nid], res_c[nid]
             h = r.hidraulica
-            ws.append([nid, round(r.area, 4), round(r.c_equivalente, 4), r.tc, round(r.intensidad, 2),
-                       round(r.q, 4), h.tipo if h else None, round(h.dimension, 3) if h else None,
-                       round(h.tirante, 3) if h else None, round(h.velocidad, 3) if h else None, r.tv,
-                       r.origen_tv, "; ".join(r.avisos)])
+            ws.append([nid, nodo.tramo, round(nodo.area_propia, 4), round(r.area, 4), round(r.c_equivalente, 4),
+                       nodo.tc_propio or None, r.tc, round(r.intensidad, 2), round(r.q, 4), h.tipo if h else None,
+                       round(h.dimension, 3) if h else None, round(h.tirante, 3) if h else None,
+                       round(h.velocidad, 3) if h else None, r.tv, r.origen_tv, "; ".join(r.avisos)])
         ws = wb.create_sheet("Comparación")
-        _encabezado(ws, ["Nodo", "Q hidrograma (m³/s)", "T (min)", "Q clásico (m³/s)", "Tc (min)", "Diferencia (%)"])
+        ws["A1"] = ("Método completo = resultado de diseño; método simplificado = referencia. "
+                    "Diferencia de caudal = cuánto más da el completo que el simplificado. "
+                    "'Sí' en la última columna: con el simplificado el conducto quedaría distinto.")
+        titulos = ["Nodo", "Tramo", "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Sección",
+                   "Caudal (Q) [m³/s]", "Tc acumulado (Tcf) [min]", "Sección",
+                   "Diferencia de caudal [%]", "¿Cambia la sección?"]
+        _encabezado(ws, titulos, fila=3)
+        for texto, desde, hasta in (("Método completo (diseño)", 3, 5), ("Método simplificado (referencia)", 6, 8),
+                                    ("Diferencia", 9, 10)):
+            ws.merge_cells(start_row=2, start_column=desde, end_row=2, end_column=hasta)
+            c = ws.cell(row=2, column=desde, value=texto)
+            c.font, c.fill, c.alignment = _TITULO, _RELLENO, Alignment(horizontal="center")
         for nid in orden:
-            qh, qc = res_h[nid].q_max, res_c[nid].q
-            ws.append([nid, round(qh, 4), res_h[nid].t_q_max, round(qc, 4), res_c[nid].tc,
-                       round((qh - qc) / qc * 100, 1) if qc else None])
+            rh, rc = res_h[nid], res_c[nid]
+            sc, ss = _seccion_texto(rh.hidraulica), _seccion_texto(rc.hidraulica)
+            ws.append([nid, obra.nodos[nid].tramo, round(rh.q_max, 4), rh.t_q_max, sc, round(rc.q, 4), rc.tc, ss,
+                       round((rh.q_max - rc.q) / rc.q * 100, 1) if rc.q else None, "Sí" if sc != ss else "No"])
 
     ws = wb.create_sheet("Hidrogramas")
     _encabezado(ws, ["t (min)", "I (mm/h)"] + [f"Q nodo {nid} (m³/s)" for nid in orden])
@@ -480,7 +512,15 @@ def plantilla_ejemplo() -> Obra:
     tc_a = {1: (8, 0.5), 2: (15, 1.0), 3: (7, 0.25), 4: (25, 2.0), 5: (15, 1.0), 6: (20, 1.5)}
     ant = {1: [], 2: [], 3: [1, 2], 4: [3], 5: [], 6: [4, 5]}
     tramo = {1: "1-3", 2: "2-3", 3: "3-4", 4: "4-6", 5: "5-6", 6: "6-desc."}
-    obra = Obra(nombre="Ejemplo (Libro1)", lluvia=CurvaIDF.desde_formula(343, -0.481, 12, nombre="R=2 años"))
+    import json
+    from pathlib import Path
+
+    obra = Obra(nombre="Ejemplo (Libro1)")
+    # Las curvas de la hoja LLUVIA de Libro1: R=2 como fórmula, el resto como tabla
+    datos = json.loads((Path(__file__).resolve().parents[1] / "data" / "lluvia_libro1.json").read_text(encoding="utf-8"))
+    curvas = [CurvaIDF.desde_formula(343, -0.481, 12, nombre="R=2")]
+    curvas += [CurvaIDF.desde_tabla(v, nombre=k) for k, v in datos["curvas"].items() if k != "R=2"]
+    obra.fijar_curvas(curvas, "R=2")
     for i, (tc, a) in tc_a.items():
         obra.agregar(Nodo(i, 100.0, [Isocrona(5, 0.0, 0.6), Isocrona(tc, a, 0.6)], ant[i],
                           SeccionSpec("C", 1, 0.013, pendiente=0.002), tramo=tramo[i]))

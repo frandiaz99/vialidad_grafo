@@ -4,7 +4,8 @@
 a = Analysis(
     ["racional/desktop.py"],
     pathex=["."],
-    datas=[("racional/web/templates", "racional/web/templates"), ("racional/web/static", "racional/web/static")],
+    datas=[("racional/web/templates", "racional/web/templates"), ("racional/web/static", "racional/web/static"),
+           ("racional/data", "racional/data")],
     hiddenimports=["racional.web.app", "racional.io.pdf"],
     excludes=["tkinter", "matplotlib", "pytest"],
 )

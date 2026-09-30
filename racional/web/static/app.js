@@ -5,6 +5,7 @@ let resultados = null;  // última respuesta de /api/calcular
 let sucio = false;      // hay cambios sin guardar en Excel
 let vista = leerLocal("racional.vista") || "completo";  // completo | simplificado | comparacion
 let filtro = null;      // Set de ids visibles; null = todos
+let modoFiltro = "todos";  // botón rápido activo: todos | finales | ninguno | null (selección propia)
 const colorDe = new Map();  // nodo -> slot de color (1..8), estable mientras siga seleccionado
 
 const $ = (s) => document.querySelector(s);
@@ -68,7 +69,7 @@ function obraVacia() {
   return {
     nombre: "Obra nueva",
     parametros: { duracion_lluvia: 240, modo_tv: "L/V", tv_constante: 3, t_inicio: 5, diametro_min: 0, paso_comercial: 0.1 },
-    lluvia: { nombre: "", formula: "", coeficientes: [343, -0.481, 12], valores: [] },
+    lluvia: { seleccion: "R=2", curvas: [{ nombre: "R=2", formula: "", coeficientes: [343, -0.481, 12], valores: [] }] },
     nodos: [],
   };
 }
@@ -88,8 +89,19 @@ function mostrarInicio() {
   }
 }
 
+function normalizarLluvia(o) {
+  const ll = o.lluvia;
+  if (ll && !ll.curvas) {
+    const nombre = ll.nombre || "Curva";
+    o.lluvia = { seleccion: nombre, curvas: [{ ...ll, nombre }] };
+  }
+  if (!o.lluvia) o.lluvia = { seleccion: null, curvas: [] };
+}
+
 function cargar(o, texto) {
+  normalizarLluvia(o);
   obra = o;
+  modoFiltro = "todos";
   obra.nodos.forEach((n) => { n.v_fija ??= null; n.tv_fijo ??= null; });
   resultados = null;
   sucio = false;
@@ -219,33 +231,50 @@ function renderParametros() {
   const p = obra.parametros;
   $("#p-modo").value = p.modo_tv || "L/V";
   $("#p-tv").value = p.tv_constante ?? "";
+  const constante = (p.modo_tv || "L/V") === "constante";
+  $("#p-tv").disabled = !constante;
+  $("#p-tv").title = constante ? "" : "Solo se usa con «Tv constante»";
   $("#p-dllv").value = p.duracion_lluvia ?? "";
   $("#p-tini").value = p.t_inicio ?? "";
   $("#p-dmin").value = p.diametro_min ?? "";
   $("#p-paso").value = p.paso_comercial ?? "";
-  const ll = obra.lluvia || {};
-  const c = ll.coeficientes || [null, null, null];
-  $("#ll-a").value = c[0] ?? ""; $("#ll-b").value = c[1] ?? ""; $("#ll-c").value = c[2] ?? "";
-  $("#ll-tabla").textContent = ll.coeficientes ? ""
-    : ll.valores && ll.valores.length ? `Se usa una tabla de ${ll.valores.length} valores (${ll.nombre || "importada"}${ll.formula ? " — " + ll.formula : ""}). Completá a y b para reemplazarla por la fórmula.`
-    : "Sin curva de lluvia.";
+  const sel = $("#ll-sel");
+  sel.replaceChildren(...obra.lluvia.curvas.map((c) => el("option", { value: c.nombre, selected: c === curvaSel() },
+    `${c.nombre}${c.coeficientes ? " (fórmula)" : ""}`)));
+  const cur = curvaSel() || {};
+  const esFormula = !!cur.coeficientes;
+  const c = cur.coeficientes || [null, null, null];
+  for (const [k, id] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
+    $(id).value = esFormula ? (c[k] ?? "") : "";
+    $(id).disabled = !esFormula;
+  }
+  $("#ll-tabla").textContent = !obra.lluvia.curvas.length ? "Sin curva de lluvia."
+    : esFormula ? "" : `La curva ${cur.nombre} es una tabla de ${(cur.valores || []).length} valores${cur.formula ? " (" + cur.formula + ")" : ""}; a, b y c solo se editan en curvas de fórmula.`;
   graficoLluvia();
 }
 
-function valoresLluvia() {
-  const ll = obra.lluvia || {};
-  if (ll.coeficientes && ll.coeficientes[0] !== null && ll.coeficientes[1] !== null) {
-    const [a, b, c] = ll.coeficientes;
-    return Array.from({ length: obra.parametros.duracion_lluvia || 240 }, (_, i) => a * Math.pow(i + 1, b) - (c || 0));
-  }
-  return ll.valores || [];
+function curvaSel() {
+  const ll = obra.lluvia;
+  return ll.curvas.find((c) => c.nombre === ll.seleccion) || ll.curvas[0];
 }
+
+function valoresCurva(c) {
+  if (!c) return [];
+  if (c.coeficientes && c.coeficientes[0] !== null && c.coeficientes[1] !== null) {
+    const [a, b, cc] = c.coeficientes;
+    return Array.from({ length: obra.parametros.duracion_lluvia || 240 }, (_, i) => a * Math.pow(i + 1, b) - (cc || 0));
+  }
+  return c.valores || [];
+}
+
+function valoresLluvia() { return valoresCurva(curvaSel()); }
 
 function enlazarParametros() {
   const p = () => obra.parametros;
   const on = (sel, f) => $(sel).addEventListener("change", (e) => { f(e.target.value); invalidar(); graficoLluvia(); });
   on("#nombre", (v) => { obra.nombre = v; });
-  on("#p-modo", (v) => { p().modo_tv = v; });
+  on("#p-modo", (v) => { p().modo_tv = v; renderParametros(); });
+  on("#ll-sel", (v) => { obra.lluvia.seleccion = v; renderParametros(); });
   // vacío = valor por defecto; el servidor avisa cuando lo usa
   on("#p-tv", (v) => { p().tv_constante = num(v); });
   on("#p-dllv", (v) => { p().duracion_lluvia = num(v); });
@@ -254,10 +283,9 @@ function enlazarParametros() {
   on("#p-paso", (v) => { p().paso_comercial = num(v); });
   for (const [k, sel] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
     on(sel, (v) => {
-      obra.lluvia = obra.lluvia || {};
-      const c = obra.lluvia.coeficientes || [null, null, 0];
-      c[k] = num(v);
-      obra.lluvia.coeficientes = c[0] === null && c[1] === null ? null : c;
+      const cur = curvaSel();
+      if (!cur || !cur.coeficientes) return;
+      cur.coeficientes[k] = num(v);
       renderParametros();
     });
   }
@@ -400,9 +428,16 @@ function graficoLineas(cont, series, op = {}) {
 }
 
 function graficoLluvia() {
-  const v = valoresLluvia();
-  graficoLineas($("#graf-lluvia"), [{ id: "I", nombre: "I(d)", y: v, slot: 1 }],
-    { xlabel: "Duración d (min)", ylabel: "I (mm/h)", unidad: "mm/h", titulo: "Curva de lluvia" });
+  // la curva seleccionada en color; las demás recurrencias de la obra en gris
+  const cur = curvaSel();
+  if (!cur) { $("#graf-lluvia").replaceChildren(); return; }
+  const otras = obra.lluvia.curvas.filter((c) => c !== cur);
+  const series = [{ id: cur.nombre, nombre: cur.nombre, y: valoresCurva(cur), slot: 1 },
+    ...otras.map((c) => ({ id: c.nombre, nombre: c.nombre, y: valoresCurva(c), slot: null }))];
+  const leyenda = [{ slot: 1, texto: `${cur.nombre} (seleccionada)` }];
+  if (otras.length) leyenda.push({ slot: null, texto: `Otras: ${otras.map((c) => c.nombre).join(", ")}` });
+  graficoLineas($("#graf-lluvia"), series,
+    { xlabel: "Duración (d) [min]", ylabel: "Intensidad (I) [mm/h]", unidad: "mm/h", titulo: "Curvas de lluvia", leyenda });
 }
 
 // ---------------------------------------------------------------- filtro de nodos
@@ -435,8 +470,9 @@ function visibles() {
   const ids = idsObra();
   return filtro === null ? ids : ids.filter((id) => filtro.has(id));
 }
-function fijarFiltro(conjunto, texto = null) {
+function fijarFiltro(conjunto, texto = null, modo = null) {
   filtro = conjunto === null ? null : new Set([...conjunto].filter((id) => idsObra().includes(id)));
+  modoFiltro = modo ?? (conjunto === null ? "todos" : null);
   // colores estables: cada nodo conserva su slot mientras siga visible
   const vis = new Set(visibles());
   for (const id of [...colorDe.keys()]) if (!vis.has(id)) colorDe.delete(id);
@@ -466,13 +502,14 @@ function renderFiltro() {
       fijarFiltro(s.size === ids.length ? null : s);
     } }), ` ${id}`)));
   $("#f-contador").textContent = `Mostrando ${vis.size} de ${ids.length} nodos`;
+  document.querySelectorAll("[data-rapido]").forEach((b) => b.classList.toggle("activo", b.dataset.rapido === modoFiltro));
 }
 function enlazarFiltro() {
   document.querySelectorAll("[data-rapido]").forEach((b) => b.addEventListener("click", () => {
     $("#f-arriba").value = "";
-    if (b.dataset.rapido === "todos") fijarFiltro(null);
-    else if (b.dataset.rapido === "ninguno") fijarFiltro(new Set());
-    else fijarFiltro(new Set(nodosFinales()));
+    if (b.dataset.rapido === "todos") fijarFiltro(null, null, "todos");
+    else if (b.dataset.rapido === "ninguno") fijarFiltro(new Set(), null, "ninguno");
+    else fijarFiltro(new Set(nodosFinales()), null, "finales");
   }));
   $("#f-texto").addEventListener("change", (e) => {
     $("#f-arriba").value = "";
@@ -487,9 +524,11 @@ function enlazarFiltro() {
 
 // ---------------------------------------------------------------- resultados
 const DESC_VISTA = {
-  completo: "Método variable en el tiempo (hidrograma): Qmáx sobre todas las duraciones, igual al sistema antiguo. Es el resultado de diseño.",
-  simplificado: "Método de áreas fijas (clásico): Q = C·A acumulada·I(Tc)/360, igual a Libro1.xlsx. Solo como referencia.",
-  comparacion: "Caudal y conducto de los dos métodos, lado a lado.",
+  completo: "Método completo (variable en el tiempo, el del sistema antiguo): el caudal máximo (Qmáx) es el mayor de Q(t) = C·A(t)·I(t)/360 " +
+    "para t = 1…240 min, y TQmáx es la duración de lluvia en que ocurre. No usa un Tc acumulado (Tcf). Mismas columnas que la hoja MUR. Es el resultado de diseño.",
+  simplificado: "Método simplificado (áreas fijas, el de Libro1): Q = Ceq·Af·I(Tcf)/360, con Tcf = mayor tiempo de concentración acumulado hasta el nodo. Solo como referencia.",
+  comparacion: "Para cada nodo, el caudal y la sección que da cada método. El completo es el de diseño; el simplificado, la referencia. " +
+    "«Diferencia de caudal» indica cuánto más (en %) da el completo. «Sí» en la última columna: con el simplificado el conducto quedaría distinto (fila resaltada).",
 };
 function seccionTexto(h) {
   if (!h) return "";
@@ -498,7 +537,7 @@ function seccionTexto(h) {
 }
 function renderResultados() {
   document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
-  $("#vista-desc").textContent = DESC_VISTA[vista];
+  $("#vista-desc").textContent = DESC_VISTA[vista] + (resultados ? ` Lluvia: ${resultados.lluvia}.` : "");
   const thead = $("#tabla-res thead"), tb = $("#tabla-res tbody");
   $("#res-vacio").hidden = !!resultados;
   if (!resultados || !obra) { thead.replaceChildren(); tb.replaceChildren(); return; }
@@ -507,39 +546,48 @@ function renderResultados() {
   const filas = resultados.nodos.filter((r) => vis.has(r.id));
   const tdn = (v) => el("td", { class: "num" }, v ?? "");
   const avisos = (lista) => el("td", { class: "avisos" }, [...new Set(lista || [])].join("; "));
-  let cab, fila, grupos = null;
+  let cab, fila, grupos = null, claseFila = () => "clic";
   if (vista === "completo") {
     // mismas columnas y orden que la hoja MUR (planilla de resultados del sistema antiguo)
-    cab = ["Nodo", "Tramo", "T (min)", "A (ha)", "C", "Qmáx (m³/s)", "TQmáx (min)", "Long. (m)", "Pend. (‰)", "n Manning",
-      "Tipo", "N°", "B / D (m)", "H1 (m)", "talud", "V (m/s)", "Tirante (m)", "Retardo (min)", "Sumidero (l/s)", "A presión", "Avisos"];
+    cab = ["Nodo", "Tramo", "Tc propio (Tci) [min]", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]", "Coef. de escorrentía (C)",
+      "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Longitud (L) [m]", "Pendiente (S) [‰]", "Rugosidad de Manning (n)",
+      "Tipo", "Cantidad (N°)", "Base o diámetro (B / D) [m]", "Altura del conducto (H1) [m]", "Talud (m)", "Velocidad (V) [m/s]",
+      "Tirante (h) [m]", "Retardo (TR) [min]", "Caudal del sumidero (Qs) [l/s]", "A presión", "Avisos"];
     grupos = [["", 11], ["Secciones", 5], ["", 2], ["Adicionales", 4]];
     fila = (r) => { const h = r.hidraulica || {}; return [
-      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(r.tc_propio || ""), tdn(fmt(r.area, 2)), tdn(r.c_propio ? fmt(r.c_propio, 2) : ""),
+      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(r.tc_propio || ""), tdn(fmt(r.area_propia, 2)), tdn(fmt(r.area, 2)), tdn(r.c_propio ? fmt(r.c_propio, 2) : ""),
       tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), tdn(fmt(r.longitud, 2)), tdn(fmt(h.pendiente, 2)), tdn(h.n ?? ""),
       el("td", {}, (h.tipo || "").toLowerCase()), tdn(h.nc ?? ""), tdn(fmt(h.dimension, 2)), tdn(h.h1 ? fmt(h.h1, 2) : ""),
       tdn(h.tipo === "T" ? fmt(h.talud, 2) : ""), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.tirante, 2)),
       el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
       tdn(fmt(r.q_sumidero, 1)), el("td", {}, h.presion ? "SÍ" : ""), avisos(r.avisos)]; };
   } else if (vista === "simplificado") {
-    cab = ["Nodo", "Tramo", "A acum. (ha)", "C equiv.", "Tc (min)", "I (mm/h)", "Q (m³/s)", "Sección", "Tirante (m)", "V (m/s)", "Pend. (‰)", "Tv (min)", "A presión", "Avisos"];
+    cab = ["Nodo", "Tramo", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]", "Coef. equivalente (Ceq)", "Tc propio (Tci) [min]",
+      "Tc acumulado (Tcf) [min]", "Intensidad (I) [mm/h]", "Caudal (Q) [m³/s]", "Sección", "Tirante (h) [m]", "Velocidad (V) [m/s]",
+      "Pendiente (S) [‰]", "Tiempo de viaje (Tv) [min]", "A presión", "Avisos"];
     fila = (r) => { const c = r.clasico || {}, h = c.hidraulica || {}; return [
-      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(c.area, 2)), tdn(fmt(c.c_eq, 3)), tdn(c.tc), tdn(fmt(c.intensidad, 2)),
+      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area_propia, 2)), tdn(fmt(c.area, 2)), tdn(fmt(c.c_eq, 3)), tdn(r.tc_propio || ""),
+      tdn(c.tc), tdn(fmt(c.intensidad, 2)),
       tdn(fmt(c.q, 3)), el("td", {}, seccionTexto(c.hidraulica)), tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
       el("td", { class: "num", title: `Origen del Tv: ${c.origen_tv}` }, `${c.tv ?? ""}${c.origen_tv && c.origen_tv !== "L/V" ? " *" : ""}`),
       el("td", {}, h.presion ? "SÍ" : ""), avisos(c.avisos)]; };
   } else {
-    cab = ["Nodo", "Tramo", "Q completo (m³/s)", "T Qmáx (min)", "Q simplificado (m³/s)", "Tc (min)", "Diferencia (%)", "Sección completo", "Sección simplificado"];
+    cab = ["Nodo", "Tramo", "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Sección",
+      "Caudal (Q) [m³/s]", "Tc acumulado (Tcf) [min]", "Sección", "Diferencia de caudal [%]", "¿Cambia la sección?"];
+    grupos = [["", 2], ["Método completo (diseño)", 3], ["Método simplificado (referencia)", 3], ["Diferencia", 2]];
     fila = (r) => { const c = r.clasico || {};
       const dif = c.q ? (r.q_max - c.q) / c.q * 100 : null;
       const sc = seccionTexto(r.hidraulica), ss = seccionTexto(c.hidraulica);
-      return [tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), tdn(fmt(c.q, 3)), tdn(c.tc),
-        el("td", { class: `num ${dif > 0.05 ? "destacado" : ""}` }, dif === null ? "" : dif.toFixed(1)),
-        el("td", {}, sc), el("td", { class: sc !== ss ? "destacado" : "" }, ss)]; };
+      return [tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), el("td", {}, sc),
+        tdn(fmt(c.q, 3)), tdn(c.tc), el("td", {}, ss),
+        el("td", { class: `num ${dif > 0.05 ? "destacado" : ""}` }, dif === null ? "" : `${dif > 0 ? "+" : ""}${dif.toFixed(1)}`),
+        el("td", { class: sc !== ss ? "destacado" : "" }, sc !== ss ? "Sí" : "No")]; };
+    claseFila = (r) => (seccionTexto(r.hidraulica) !== seccionTexto((r.clasico || {}).hidraulica) ? "clic cambia" : "clic");
   }
   const filasCab = [el("tr", {}, ...cab.map((c) => el("th", {}, c)))];
   if (grupos) filasCab.unshift(el("tr", { class: "grupos" }, ...grupos.map(([t, n]) => el("th", { colspan: n }, t))));
   thead.replaceChildren(...filasCab);
-  tb.replaceChildren(...filas.map((r) => el("tr", { class: "clic", title: "Ver el hidrograma de este nodo",
+  tb.replaceChildren(...filas.map((r) => el("tr", { class: claseFila(r), title: "Ver el hidrograma de este nodo",
     onclick: () => { fijarFiltro(new Set([r.id])); mostrarTab("hidrograma"); } }, ...fila(r))));
 }
 
@@ -554,11 +602,11 @@ function graficoHidrograma() {
   if (nodos.length === 1) {
     const r = nodos[0], c = r.clasico || {};
     const n = obra.nodos.find((k) => k.id === r.id);
-    const leyenda = [{ slot: 1, texto: `Completo: Q(t) — Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
+    const leyenda = [{ slot: 1, texto: `Completo: caudal Q(t) — caudal máximo (Qmáx) ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
     const verticales = [{ x: r.t_q_max, slot: 1 }];
     const puntos = [{ x: r.t_q_max, y: r.q_max, slot: 1 }];
     if (c.tc && c.tc <= r.q.length) {
-      leyenda.push({ slot: 2, guion: true, texto: `Simplificado: Q ${fmt(c.q, 3)} m³/s con Tc ${c.tc} min` });
+      leyenda.push({ slot: 2, guion: true, texto: `Simplificado: caudal (Q) ${fmt(c.q, 3)} m³/s con Tc acumulado (Tcf) ${c.tc} min` });
       verticales.push({ x: c.tc, slot: 2 });
       puntos.push({ x: c.tc, y: c.q, slot: 2 });
     }
@@ -659,7 +707,7 @@ function renderRed() {
       const l = [`Nodo ${n.id}${n.tramo ? " — tramo " + n.tramo : ""}`,
         n.anteriores.length ? `Recibe de ${n.anteriores.join(", ")}` : "Cabecera (no recibe de otros)"];
       if (r) {
-        l.push(`Qmáx ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min · A acum. ${fmt(r.area, 2)} ha`);
+        l.push(`Caudal máximo (Qmáx) ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min · Área acumulada (Af) ${fmt(r.area, 2)} ha`);
         if (r.hidraulica) l.push(`${seccionTexto(r.hidraulica)} · V ${fmt(r.hidraulica.velocidad, 2)} m/s · retardo ${r.tr} min`);
         if (r.avisos.length) l.push(`${r.avisos.length} aviso(s)`);
       }
@@ -719,11 +767,11 @@ async function calcular() {
     resultados = await r.json();
     $("#btn-resultados").disabled = false;
     $("#btn-pdf").disabled = false;
-    fijarFiltro(filtro);
+    fijarFiltro(filtro, null, modoFiltro);
     mostrarTab("resultados");
     const avisos = resultados.nodos.filter((n) => n.avisos.length || (n.clasico && n.clasico.avisos.length)).length;
     const obraAv = resultados.avisos_obra || [];
-    mensaje(`${resultados.nodos.length} nodos calculados` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos)` : "") +
+    mensaje(`${resultados.nodos.length} nodos calculados con la lluvia ${resultados.lluvia}` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos)` : "") +
       (obraAv.length ? "\n" + obraAv.join("\n") : ""), false);
   } catch (e) { mensaje(e.message, true); }
 }

@@ -44,7 +44,7 @@ def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
     cab = [
         Paragraph(f"<b>OBRA:</b> {obra.nombre}", est["Title"]),
         Paragraph("DESAGÜES PLUVIALES - MÉTODO RACIONAL", est["Heading3"]),
-        Paragraph(f"Lluvia: {obra.lluvia.formula or obra.lluvia.nombre}. &nbsp; Tiempo de viaje: {tv}. "
+        Paragraph(f"Lluvia {obra.lluvia.nombre}{': ' + obra.lluvia.formula if obra.lluvia.formula else ''}. &nbsp; Tiempo de viaje: {tv}. "
                   f"&nbsp; Duración máxima analizada: {par.duracion_lluvia} min.", est["Normal"]),
         Spacer(1, 4 * mm),
     ]

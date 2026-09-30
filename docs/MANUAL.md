@@ -72,9 +72,26 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 | Red | Diagrama de las conexiones ("Recibe de"): el agua corre de izquierda a derecha y las salidas quedan a la derecha. Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha el caudal del tramo; el tooltip muestra tramo, Qmáx, sección, V y retardo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma. Informa nodos inexistentes o en ciclo |
 | Ayuda | Guía rápida para el ingeniero |
 
-**Filtro de nodos** (en Resultados, Hidrograma y Red, se aplica a los tres): Todos, Nodos finales (los que
-no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"), todo lo que está **aguas arriba de**
-un nodo (el colector completo) o una lista con casillas. Clic en una curva deja solo ese nodo.
+**Filtro de nodos** (en Resultados, Hidrograma y Red, se aplica a los tres): Todos, **Nodo** (los nodos
+finales: los que no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"), todo lo que está
+**aguas arriba de** un nodo (el colector completo) o una lista con casillas. El botón rápido activo se ve en
+azul; al escribir rangos o elegir "aguas arriba de" no queda ninguno marcado. Clic en una curva deja solo ese nodo.
+
+**Vistas de Resultados.** Los encabezados usan el nombre completo con la sigla entre paréntesis y la unidad
+entre corchetes, por ejemplo "Tc propio (Tci) [min]":
+
+| Vista | Columnas principales |
+|---|---|
+| Completo | Tc propio (Tci), Área propia (Ai), Área acumulada (Af), C, Caudal máximo (Qmáx), Tiempo del máximo (TQmáx), L, S, n, sección, V, tirante, retardo (TR), sumidero. No tiene Tc acumulado (Tcf): el método completo no lo usa, busca el máximo de Q(t) |
+| Simplificado | Ai, Af, Coef. equivalente (Ceq), Tci, Tc acumulado (Tcf), Intensidad (I) = I(Tcf), Caudal (Q), sección, Tv |
+| Comparación | Para cada nodo: bloque **Método completo (diseño)** con Qmáx, TQmáx y sección; bloque **Método simplificado (referencia)** con Q, Tcf y sección; y **Diferencia**: cuánto más da el completo (%) y si cambia la sección. Las filas donde cambia la sección se resaltan |
+
+Ai, Af, Tci y Tcf son los nombres de las hojas `A` y `Tc` de Libro1: Ai = área propia, Af = área acumulada,
+Tci = Tc propio, Tcf = Tc acumulado.
+
+En la pestaña **Lluvia y parámetros**, "Tiempo de viaje constante (Tv)" solo se puede editar si el modo es
+"Tv constante". Todos los valores de esa pestaña son **valores por defecto** en una obra nueva y en el
+ejemplo; al abrir un Excel se reemplazan por los de sus hojas `Obra` y `Lluvia`.
 
 La obra en edición se guarda en el navegador y se puede retomar con "Continuar".
 
@@ -120,9 +137,13 @@ La obra en edición se guarda en el navegador y se puede retomar con "Continuar"
 
 | Caso | Cómo se carga |
 |---|---|
-| Fórmula I = a·d^b − c | Hoja `Obra` (por defecto 343; −0,481; 12, Capital Federal, 2 años) |
+| Fórmula I = a·d^b − c | Hoja `Obra` (por defecto 343; −0,481; 12, Capital Federal, 2 años), con su nombre en "Fórmula lluvia: nombre / recurrencia" |
 | Tabla por minuto | Hoja `Lluvia`, con una columna por recurrencia (R=2, R=5, …) |
-| Elegir recurrencia | "Recurrencia" en la hoja `Obra` indica qué columna de la tabla usar |
+| Varias recurrencias | La obra guarda **todas** las curvas (cada columna de la hoja `Lluvia`, la fórmula y, al importar del sistema antiguo, todos los archivos `LLUVIA02/05/10/50` de la carpeta). Se calcula con **una**: la de "Recurrencia seleccionada (R)" de la hoja `Obra`, o la elegida en el selector **Recurrencia (R)** de la pantalla. Si no se indica, se usa la primera (con aviso) |
+
+No hay curvas "de fábrica": una obra nueva vacía arranca solo con la fórmula de R = 2. El ejemplo trae las cinco
+curvas de la hoja LLUVIA de Libro1 (R = 2, 5, 10, 25 y 50). La recurrencia usada figura en el mensaje al calcular,
+en la descripción de Resultados, en el título de la hoja Resultados y en el PDF.
 
 ### 3.4 Tiempo de viaje en los caños
 
@@ -214,8 +235,9 @@ distinguen mayúsculas ni acentos.
 | Tiempo de entrada por defecto (min) | 5 |
 | Diámetro mínimo (m) | 0 |
 | Paso de diámetros comerciales (m) | 0,10 |
-| Recurrencia (columna de la hoja Lluvia) | primera columna |
-| Fórmula lluvia a, b, c | 343; −0,481; 12 (se usa si no hay hoja `Lluvia`) |
+| Recurrencia seleccionada (R) | la primera curva (con aviso si hay varias) |
+| Fórmula lluvia: nombre / recurrencia | "Fórmula" |
+| Fórmula lluvia a, b, c | 343; −0,481; 12 (se usa si se cargan, o si no hay hoja `Lluvia`) |
 
 Debajo de los parámetros hay un bloque gris **"Constantes del cálculo"** que es solo informativo (punto 3.8).
 
@@ -258,8 +280,8 @@ celda ("1, 2").
 | Hoja | Contenido | Método |
 |---|---|---|
 | `Resultados` | **Formato de la hoja MUR** (planilla PLR del sistema antiguo): Nodo, Tramo, T (Tc propio), A (acumulada), C, Qmáx, TQmáx, Long., Pend. (x1000), n Manning, Secciones (Tipo, N°, B o D, H1, talud), V, H (tirante). A la derecha, columnas adicionales: conducto, cuenca, recibe de, sumidero (l/s), retardo y su origen, presión, avisos. Arriba, la lluvia y los avisos de la obra | Variable en el tiempo |
-| `Clásico` | A acumulada, C equivalente, Tc, I(Tc), Q, sección, Tv y su origen | Áreas fijas |
-| `Comparación` | Q de los dos métodos y diferencia en % | Ambos |
+| `Clásico` | Área propia (Ai), Área acumulada (Af), Ceq, Tc propio (Tci), Tc acumulado (Tcf), Intensidad (I), Caudal (Q), sección, Tv y su origen | Áreas fijas |
+| `Comparación` | Mismo formato que la vista Comparación: bloques método completo / simplificado / diferencia, con una explicación arriba | Ambos |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
 
 El PDF (`--pdf` o botón PDF) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
