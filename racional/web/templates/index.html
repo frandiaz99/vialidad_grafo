@@ -43,12 +43,14 @@
           <th colspan="6">Nodo y tramo</th>
           <th colspan="4">Subcuenca propia</th>
           <th colspan="10">Conducto (dejar vacía la incógnita)</th>
+          <th colspan="2">Tiempo de viaje (opcional)</th>
           <th></th>
         </tr>
         <tr>
           <th>Nodo</th><th>Recibe de</th><th>Conducto</th><th>Cuenca</th><th>Tramo</th><th>Long. (m)</th>
           <th>T inicio (min)</th><th>Tc (min)</th><th>A (ha)</th><th>C</th>
           <th>Tipo</th><th>N°</th><th>n</th><th>Pend. (‰)</th><th>D (m)</th><th>B (m)</th><th>Tirante (m)</th><th>Talud m</th><th>H1 (m)</th><th>Presión</th>
+          <th title="Si se carga, el tiempo de viaje del tramo es L / V fija">V fija (m/s)</th><th title="Si se carga, es el tiempo de viaje del tramo (tiene prioridad)">Tv fijo (min)</th>
           <th></th>
         </tr>
         </thead>
@@ -76,11 +78,17 @@
         <label>Tiempo de viaje en conductos
           <select id="p-modo"><option value="L/V">Tv = L / V (velocidad del conducto)</option><option value="constante">Tv constante</option></select>
         </label>
-        <label>Tv constante (min) <input id="p-tv" type="number" min="0" step="1"></label>
-        <label>Duración máxima de lluvia (min) <input id="p-dllv" type="number" min="1" step="1"></label>
-        <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1"></label>
-        <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05"></label>
-        <label>Paso de diámetros comerciales (m) <input id="p-paso" type="number" min="0" step="0.05"></label>
+        <label>Tv constante (min) <input id="p-tv" type="number" min="0" step="1" placeholder="3"></label>
+        <label>Duración máxima de lluvia (min) <input id="p-dllv" type="number" min="1" step="1" placeholder="240"></label>
+        <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1" placeholder="5"></label>
+        <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05" placeholder="0"></label>
+        <label>Paso de diámetros comerciales (m) <input id="p-paso" type="number" min="0" step="0.05" placeholder="0.10"></label>
+        <p class="nota">Si un parámetro queda vacío se usa el valor en gris y se avisa al calcular.</p>
+      </fieldset>
+      <fieldset class="constantes">
+        <legend>Constantes del cálculo (solo lectura)</legend>
+        <p class="nota">No son datos de la obra: salen de las unidades y de la geometría, igual que en el sistema antiguo.</p>
+        <table id="tabla-constantes" class="tabla"><thead><tr><th>Constante</th><th>Valor</th><th>Origen</th></tr></thead><tbody></tbody></table>
       </fieldset>
     </div>
   </section>
@@ -92,13 +100,13 @@
         <thead>
         <tr class="grupos">
           <th colspan="3"></th>
-          <th colspan="11">Método por hidrogramas (RACIONAL.EXE)</th>
-          <th colspan="3">Método clásico</th>
+          <th colspan="11">Método variable en el tiempo (hidrograma)</th>
+          <th colspan="3">Método de áreas fijas (clásico)</th>
           <th></th>
         </tr>
         <tr>
           <th>Nodo</th><th>Tramo</th><th>A acum. (ha)</th>
-          <th>Qmáx (m³/s)</th><th>T Qmáx (min)</th><th>Tipo</th><th>N°</th><th>D / B (m)</th><th>Tirante (m)</th><th>V (m/s)</th><th>Pend. (‰)</th><th>Retardo (min)</th><th>Sumidero (l/s)</th><th>Presión</th>
+          <th>Qmáx (m³/s)</th><th>T Qmáx (min)</th><th>Tipo</th><th>N°</th><th>D / B (m)</th><th>Tirante (m)</th><th>V (m/s)</th><th>Pend. (‰)</th><th title="* = impuesto por V fija, Tv fijo o Tv constante">Retardo (min)</th><th>Sumidero (l/s)</th><th>Presión</th>
           <th>Q (m³/s)</th><th>Tc (min)</th><th>Dif. %</th>
           <th>Avisos</th>
         </tr>

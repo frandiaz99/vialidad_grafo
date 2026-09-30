@@ -48,6 +48,8 @@ def _calcular(args) -> int:
         print(f"Planillas para imprimir -> {pdf}")
     avisos = [(nid, a) for nid, r in res_h.items() for a in r.avisos]
     print(f"{len(res_h)} nodos calculados -> {salida}")
+    for a in obra.avisos:
+        print(f"  {a}")
     for nid, a in avisos:
         print(f"  nodo {nid}: {a}")
     return 0

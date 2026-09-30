@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .constantes import CONV_LS, CONV_M3S
 from .hidraulica import ErrorHidraulico, ResultadoHidraulico, dimensionar
 from .modelo import MODO_TV_CONSTANTE, Nodo, Obra
 from .red import orden_de_calculo
@@ -33,6 +34,7 @@ class ResultadoNodo:
     ac: np.ndarray  # C*A acumulado (ha) por minuto, índice t-1
     q: np.ndarray  # Q(t) m3/s
     tr: int = 0  # retardo del tramo, min
+    origen_tv: str = ""  # de dónde sale el retardo: "Tv fijo", "V fija", "L/V" o "constante"
     dif: float = 0.0  # resto del redondeo del retardo, s
     sdif: float = 0.0  # resto arrastrado desde aguas arriba, s
     q_sumidero: float = 0.0  # l/s, sólo subcuenca propia
@@ -102,14 +104,14 @@ def calcular(obra: Obra) -> dict[int, ResultadoNodo]:
             area += rp.area_acumulada
         sdif = dif_sel
 
-        q = ac * intensidad / 360.0
+        q = ac * intensidad / CONV_M3S
         mix = int(np.argmax(q)) + 1 if q.max() > 0 else 0
         qtmx = float(q.max()) if q.size else 0.0
         if qtmx < qtm:
             qtmx = qtm
 
         r = ResultadoNodo(id=nid, q_max=qtmx, t_q_max=mix, ac=ac, q=q, sdif=sdif,
-                          q_sumidero=qmx / 0.36, area_acumulada=area)
+                          q_sumidero=qmx / CONV_LS, area_acumulada=area, avisos=list(nodo.avisos))
 
         v = 0.0
         if qtmx > 0:
@@ -119,16 +121,22 @@ def calcular(obra: Obra) -> dict[int, ResultadoNodo]:
             except ErrorHidraulico as e:
                 r.avisos.append(f"Hidráulica: {e}")
 
-        if par.modo_tv == MODO_TV_CONSTANTE:
-            r.tr, r.dif = int(par.tv_constante), 0.0
-        elif v > 0:
-            trr = (nodo.longitud / v + sdif) / 60.0
-            r.tr = int(trr + 0.5)  # INT de Fortran: trunca hacia cero
-            r.dif = (trr - r.tr) * 60.0
+        # Tiempo de viaje: Tv fijo del tramo > V fija del tramo > modo de la obra
+        if nodo.tv_fijo is not None:
+            r.tr, r.dif, r.origen_tv = int(nodo.tv_fijo), 0.0, "Tv fijo"
+        elif par.modo_tv == MODO_TV_CONSTANTE and not nodo.v_fija:
+            r.tr, r.dif, r.origen_tv = int(par.tv_constante), 0.0, "constante"
         else:
-            r.tr, r.dif = 0, 0.0
-            if qtmx > 0:
-                r.avisos.append("Sin velocidad: se toma retardo 0")
+            v_viaje = nodo.v_fija or v
+            r.origen_tv = "V fija" if nodo.v_fija else "L/V"
+            if v_viaje > 0:
+                trr = (nodo.longitud / v_viaje + sdif) / 60.0
+                r.tr = int(trr + 0.5)  # INT de Fortran: trunca hacia cero
+                r.dif = (trr - r.tr) * 60.0
+            else:
+                r.tr, r.dif = 0, 0.0
+                if qtmx > 0:
+                    r.avisos.append("Sin velocidad: se toma retardo 0")
 
         if legacy:
             guardado[nid] = (_redondeo_fortran(ac), float(_redondeo_fortran(qtmx)))

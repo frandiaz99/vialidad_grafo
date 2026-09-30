@@ -31,6 +31,9 @@ class Nodo:
     conducto: str = ""  # rótulos (archivo IZQ)
     cuenca: str = ""
     tramo: str = ""
+    v_fija: float | None = None  # m/s: si se carga, el tiempo de viaje es L / v_fija
+    tv_fijo: int | None = None  # min: si se carga, es el tiempo de viaje del tramo (tiene prioridad)
+    avisos: list[str] = field(default_factory=list)  # valores por defecto usados al leer los datos
 
     @property
     def area_propia(self) -> float:
@@ -72,6 +75,7 @@ class Obra:
     nodos: dict[int, Nodo] = field(default_factory=dict)
     lluvia: CurvaIDF | None = None
     parametros: Parametros = field(default_factory=Parametros)
+    avisos: list[str] = field(default_factory=list)  # parámetros de obra completados por defecto
 
     def agregar(self, nodo: Nodo) -> None:
         self.nodos[nodo.id] = nodo

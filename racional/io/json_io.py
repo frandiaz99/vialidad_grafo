@@ -41,9 +41,12 @@ def obra_a_dict(obra: Obra) -> dict:
                     "tirante": n.seccion.tirante or None, "talud": n.seccion.talud,
                     "presion": n.seccion.presion, "h1": n.seccion.h1,
                 },
+                "v_fija": n.v_fija, "tv_fijo": n.tv_fijo,
             }
             for n in obra.nodos.values()
         ],
+        # valores por defecto usados al leer el archivo (se muestran al cargar)
+        "avisos_carga": list(obra.avisos) + [f"Nodo {n.id}: {a}" for n in obra.nodos.values() for a in n.avisos],
     }
 
 
@@ -53,13 +56,31 @@ def _f(v, defecto=None):
     return float(str(v).replace(",", "."))
 
 
+# Parámetros de obra: clave -> (valor por defecto, texto del aviso si falta)
+_DEFECTOS_OBRA = {
+    "modo_tv": ("L/V", "Tiempo de viaje", "L/V (velocidad del conducto)"),
+    "duracion_lluvia": (240, "Duración máxima de lluvia", "240 min"),
+    "t_inicio": (5, "Tiempo de entrada por defecto", "5 min"),
+    "diametro_min": (0.0, "Diámetro mínimo", "0 (sin diámetro mínimo)"),
+    "paso_comercial": (0.1, "Paso de diámetros comerciales", "0,10 m"),
+}
+
+
 def obra_desde_dict(d: dict) -> Obra:
-    p = d.get("parametros") or {}
+    p = dict(d.get("parametros") or {})
+    avisos = []
+    for clave, (defecto, titulo, texto) in _DEFECTOS_OBRA.items():
+        if p.get(clave) in (None, ""):
+            p[clave] = defecto
+            avisos.append(f"Obra: '{titulo}' vacío, se usó {texto}")
+    if p["modo_tv"] == "constante" and p.get("tv_constante") in (None, ""):
+        p["tv_constante"] = 3
+        avisos.append("Obra: 'Tv constante' vacío, se usó 3 min")
     par = Parametros(
-        duracion_lluvia=int(_f(p.get("duracion_lluvia"), 240)), modo_tv=p.get("modo_tv") or "L/V",
-        tv_constante=int(_f(p.get("tv_constante"), 3)), t_inicio=int(_f(p.get("t_inicio"), 5)),
+        duracion_lluvia=int(_f(p["duracion_lluvia"])), modo_tv=p["modo_tv"],
+        tv_constante=int(_f(p.get("tv_constante"), 3)), t_inicio=int(_f(p["t_inicio"])),
     )
-    obra = Obra(nombre=d.get("nombre") or "", parametros=par)
+    obra = Obra(nombre=d.get("nombre") or "", parametros=par, avisos=avisos)
     ll = d.get("lluvia") or {}
     coef = ll.get("coeficientes")
     if coef and all(x not in (None, "") for x in coef[:2]):
@@ -68,14 +89,34 @@ def obra_desde_dict(d: dict) -> Obra:
     elif ll.get("valores"):
         obra.lluvia = CurvaIDF.desde_tabla(np.array(ll["valores"], dtype=float), nombre=ll.get("nombre", ""),
                                            formula=ll.get("formula", ""))
-    dmin, paso = _f(p.get("diametro_min"), 0.0), _f(p.get("paso_comercial"), 0.1)
+    dmin, paso = _f(p["diametro_min"]), _f(p["paso_comercial"])
     for n in d.get("nodos", []):
         s = n.get("seccion") or {}
-        tipo = (s.get("tipo") or "C").upper()
+        avisos_nodo = []
+        tipo = (s.get("tipo") or "").upper()
+        if not tipo:
+            tipo = "C"
+            avisos_nodo.append("Tipo vacío, se usó C (circular)")
+        nc, manning = _f(s.get("nc")), _f(s.get("n"))
+        if nc is None:
+            nc = 1
+            avisos_nodo.append("N° de conductos vacío, se usó 1")
+        if manning is None:
+            manning = 0.013
+            avisos_nodo.append("n de Manning vacío, se usó 0,013")
+        isocronas = []
+        for t, a, c in n.get("isocronas") or []:
+            area, coef_c = _f(a, 0.0), _f(c)
+            if coef_c is None:
+                coef_c = 0.0
+                if area and "C vacío: la subcuenca no aporta caudal" not in avisos_nodo:
+                    avisos_nodo.append("C vacío: la subcuenca no aporta caudal")
+            isocronas.append(Isocrona(int(t), area, coef_c))
         talud = _f(s.get("talud"))
         pend = _f(s.get("pendiente"))
+        tv_fijo = _f(n.get("tv_fijo"))
         seccion = SeccionSpec(
-            tipo=tipo, nc=int(_f(s.get("nc"), 1)), n=_f(s.get("n"), 0.013),
+            tipo=tipo, nc=int(nc), n=manning,
             pendiente=pend / 1000 if pend else None, diametro=_f(s.get("diametro")) or None,
             base=_f(s.get("base")) or None, tirante=_f(s.get("tirante")) or None,
             talud=(talud or None) if tipo == "T" else talud, presion=bool(s.get("presion")),
@@ -83,9 +124,11 @@ def obra_desde_dict(d: dict) -> Obra:
         )
         obra.agregar(Nodo(
             id=int(n["id"]), longitud=_f(n.get("longitud"), 0.0),
-            isocronas=[Isocrona(int(t), _f(a, 0.0), _f(c, 0.0)) for t, a, c in n.get("isocronas") or []],
+            isocronas=isocronas,
             anteriores=[int(x) for x in n.get("anteriores") or []], seccion=seccion,
             conducto=n.get("conducto") or "", cuenca=n.get("cuenca") or "", tramo=n.get("tramo") or "",
+            v_fija=_f(n.get("v_fija")) or None, tv_fijo=int(round(tv_fijo)) if tv_fijo is not None else None,
+            avisos=avisos_nodo,
         ))
     return obra
 
@@ -105,7 +148,7 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
     for nid in orden_de_calculo(obra):
         r = res_h[nid]
         fila = {
-            "id": nid, "q_max": round(r.q_max, 5), "t_q_max": r.t_q_max, "tr": r.tr,
+            "id": nid, "q_max": round(r.q_max, 5), "t_q_max": r.t_q_max, "tr": r.tr, "origen_tv": r.origen_tv,
             "q_sumidero": round(r.q_sumidero, 3), "area": round(r.area_acumulada, 4),
             "hidraulica": hid(r.hidraulica), "avisos": r.avisos,
             "q": [round(float(x), 5) for x in r.q],
@@ -113,7 +156,7 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
         if res_c is not None:
             c = res_c[nid]
             fila["clasico"] = {"q": round(c.q, 5), "tc": c.tc, "intensidad": round(c.intensidad, 3),
-                               "area": round(c.area, 4), "c_eq": round(c.c_equivalente, 4), "tv": c.tv,
+                               "area": round(c.area, 4), "c_eq": round(c.c_equivalente, 4), "tv": c.tv, "origen_tv": c.origen_tv,
                                "hidraulica": hid(c.hidraulica), "avisos": c.avisos}
         out.append(fila)
-    return {"nodos": out, "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}
+    return {"nodos": out, "avisos_obra": list(obra.avisos), "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}

@@ -247,8 +247,17 @@ retardo casi cero. La gran diferencia entre `MUR` y `Datos` se debe sobre todo a
 | Tipo (C/R/T), N° conductos, n | Fijos |
 | Pendiente, D, B, tirante, talud | Las cargadas son fijas; **la que queda vacía se calcula** |
 | H1 | Solo se informa |
+| V fija (m/s), Tv fijo (min) | Opcionales. Imponen el tiempo de viaje del tramo, como la columna Vesc de Libro1. Si están vacías, la velocidad sale del caño |
+
+Si un dato queda vacío, la app usa un valor por defecto (n = 0,013, N° = 1, tipo C, parámetros de la
+obra) y **siempre avisa** cuál usó. Un C vacío con área cargada vale 0, y también se avisa porque esa
+subcuenca deja de aportar.
 
 ### 4.2 Constantes del código (iguales al sistema antiguo)
+
+Están en `racional/core/constantes.py`. Se muestran como información en la hoja `Obra` y en la
+pantalla de parámetros, pero no se leen del Excel: un valor mal cargado cambiaría todos los resultados
+sin que se note.
 
 | Constante | Uso |
 |---|---|
