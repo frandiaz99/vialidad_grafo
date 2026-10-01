@@ -47,32 +47,33 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 |---|---|
 | Abrir Excel | Carga una planilla de obra (ver punto 4) |
 | Importar sistema antiguo | Carga los archivos del sistema antiguo (`DATOS`, `MTR`, `LLUVIA…`, `IZQ`, `TTL`, `PRT`) |
-| Obra nueva vacía | Empieza sin nodos, con los parámetros por defecto |
-| Ver ejemplo | Carga los 6 nodos de `Libro1.xlsx` |
+| Obra nueva vacía | Empieza sin nodos, con los parámetros por defecto. Con **Archivo → Guardar Excel de la obra** se obtiene una planilla vacía con el formato correcto |
 | Continuar | Aparece si hay una obra de la sesión anterior en este equipo |
+
+El ejemplo de `Libro1.xlsx` ya no está en la pantalla de inicio; sigue disponible con
+`python -m racional plantilla ejemplo.xlsx` (línea de comandos).
 
 **Barra superior**
 
-| Botón | Qué hace |
+| Elemento | Qué hace |
 |---|---|
+| Obra | Nombre de la obra (editable) |
+| Calcular | Fuerza el cálculo. **No hace falta usarlo**: la obra se recalcula sola un instante después de cada cambio |
+| Estado (junto a Calcular) | "Actualizado · lluvia R=…", "Cambios sin calcular…", "Calculando…" o el error de datos que impide calcular |
+| Archivo ▾ | Guardar Excel de la obra · Descargar resultados (.xlsx) · Planillas para imprimir (PDF). Los dos últimos se habilitan cuando los resultados están al día |
 | Inicio | Vuelve a la pantalla de inicio (avisa si hay cambios sin guardar en Excel) |
-| Guardar Excel | Descarga la obra editada como planilla |
-| Calcular | Calcula todos los nodos |
-| Descargar resultados | Planilla de resultados (.xlsx) |
-| PDF | Planillas de datos y resultados para imprimir |
 
 **Pestañas**
 
 | Pestaña | Contenido |
 |---|---|
-| Datos | Tabla editable de nodos. La celda punteada es la incógnita; las celdas en gris muestran el valor por defecto. El botón ⋯ edita varias isócronas. "S a presión" solo existe en rectangulares con la pendiente vacía: en circulares la presión es un resultado |
+| Datos | **Arriba**, la tabla editable de nodos: la celda punteada es la incógnita; las celdas en gris muestran el valor por defecto; el botón ⋯ edita varias isócronas; "S a presión" solo existe en rectangulares con la pendiente vacía (en circulares la presión es un resultado). **Abajo**, a la izquierda el diagrama de la **red** (el agua corre hacia la derecha, color del nodo = Qmáx, grosor de la flecha = caudal del tramo, informa nodos inexistentes o en ciclo) y a la derecha la **ficha del nodo seleccionado** con sus resultados principales y su hidrograma. Clic en una fila o en un nodo del diagrama lo selecciona en los dos: la fila se resalta, el nodo lleva un aro y se atenúa lo que no drena a él. "Ver en Resultados" y "Abrir en Hidrograma" llevan a esas pestañas con el nodo filtrado |
 | Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo y el recuadro de constantes del cálculo (solo lectura) |
 | Resultados | Selector **Completo** (variable en el tiempo) / **Simplificado** (áreas fijas) / **Comparación**; cada vista muestra solo sus columnas. Clic en una fila → hidrograma de ese nodo |
 | Hidrograma | Curvas Q(t) de los nodos del filtro, superpuestas. Hasta 8 nodos van en color con leyenda y su Qmáx marcado; con más, en gris, y al pasar el mouse se resalta una. Con un solo nodo se ve el detalle: Qmáx del completo y Q del simplificado en su Tc. Tooltip con t, Q(t) e I(t) |
-| Red | Diagrama de las conexiones ("Recibe de"): el agua corre de izquierda a derecha y las salidas quedan a la derecha. Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha el caudal del tramo; el tooltip muestra tramo, Qmáx, sección, V y retardo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma. Informa nodos inexistentes o en ciclo |
 | Ayuda | Guía rápida para el ingeniero |
 
-**Filtro de nodos** (en Resultados, Hidrograma y Red, se aplica a los tres): Todos, **Nodo** (los nodos
+**Filtro de nodos** (en Resultados e Hidrograma, se aplica a los dos): Todos, **Nodo** (los nodos
 finales: los que no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"), todo lo que está
 **aguas arriba de** un nodo (el colector completo) o una lista con casillas. El botón rápido activo se ve en
 azul; al escribir rangos o elegir "aguas arriba de" no queda ninguno marcado. Clic en una curva deja solo ese nodo.
@@ -284,7 +285,7 @@ celda ("1, 2").
 | `Comparación` | Mismo formato que la vista Comparación: bloques método completo / simplificado / diferencia, con una explicación arriba | Ambos |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
 
-El PDF (`--pdf` o botón PDF) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
+El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
 `PLR.EXE`.
 
 ## 5. Sistema antiguo
@@ -398,7 +399,7 @@ equivocado; ver `ANOTACIONES.md`).
 | `Isocronas` | Botón **⋯** de cada fila | Varios puntos T:A:C por nodo |
 | `Lluvia` | Texto "Se usa una tabla de N valores" | Intensidad por minuto y recurrencia |
 
-Cargar el Excel con **Abrir Excel** o editar en pantalla es equivalente. **Guardar Excel** escribe
+Cargar el Excel con **Abrir Excel** o editar en pantalla es equivalente. **Archivo → Guardar Excel de la obra** escribe
 estas mismas hojas.
 
 Qué es fijo y qué varía con el tiempo en la entrada:
@@ -414,4 +415,4 @@ Qué es fijo y qué varía con el tiempo en la entrada:
 | `Clásico` | Pestaña Resultados, bloque "Método de áreas fijas" | A acum., C equivalente, Tc, I(Tc), Q, sección, Tv | Todo fijo |
 | `Comparación` | Columna **Dif. %** | Q de los dos métodos y su diferencia | — |
 | `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) y el punto del método de áreas fijas |
-| PDF | Botón **PDF** | Planillas de datos y de resultados | — |
+| PDF | Menú **Archivo → Planillas para imprimir** | Planillas de datos y de resultados | — |

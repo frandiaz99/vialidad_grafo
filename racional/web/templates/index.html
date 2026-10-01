@@ -12,13 +12,24 @@
     <strong>Método Racional</strong>
     <span class="sub">Desagües pluviales</span>
   </div>
-  <input id="nombre" class="nombre" placeholder="Nombre de la obra" aria-label="Nombre de la obra" disabled>
+  <label class="obra-nombre" id="obra-nombre" hidden>
+    <span class="etiqueta-chica">Obra</span>
+    <input id="nombre" class="nombre" placeholder="Nombre de la obra" aria-label="Nombre de la obra">
+  </label>
   <div class="acciones">
+    <div id="acciones-obra" class="acciones" hidden>
+      <button id="btn-calcular" class="primario" title="Recalcular ahora (la app también recalcula sola al cambiar un dato)">Calcular</button>
+      <span id="estado" class="estado" role="status" aria-live="polite"></span>
+      <details id="menu-archivo" class="menu">
+        <summary>Archivo ▾</summary>
+        <div class="menu-lista">
+          <button id="btn-guardar">Guardar Excel de la obra</button>
+          <button id="btn-resultados" disabled>Descargar resultados (.xlsx)</button>
+          <button id="btn-pdf" disabled title="Planillas de datos y resultados para imprimir">Planillas para imprimir (PDF)</button>
+        </div>
+      </details>
+    </div>
     <button id="btn-inicio" title="Volver a la pantalla de inicio">Inicio</button>
-    <button id="btn-guardar" class="req-obra" disabled>Guardar Excel</button>
-    <button id="btn-calcular" class="primario req-obra" disabled>Calcular</button>
-    <button id="btn-resultados" disabled>Descargar resultados</button>
-    <button id="btn-pdf" disabled title="Planillas de datos y resultados para imprimir">PDF</button>
   </div>
 </header>
 
@@ -41,16 +52,12 @@
       <span class="titulo">Obra nueva vacía</span>
       <span class="detalle">Cargar los nodos a mano en la pestaña Datos</span>
     </button>
-    <button id="op-ejemplo" class="opcion">
-      <span class="titulo">Ver ejemplo</span>
-      <span class="detalle">Los 6 nodos de Libro1.xlsx</span>
-    </button>
     <button id="op-continuar" class="opcion" hidden>
       <span class="titulo">Continuar</span>
       <span class="detalle" id="op-continuar-detalle"></span>
     </button>
   </div>
-  <p class="nota">Para generar una planilla vacía con el formato correcto: abrí el ejemplo y usá <b>Guardar Excel</b>.</p>
+  <p class="nota">Para obtener una planilla con el formato correcto: <b>Obra nueva vacía</b> → menú <b>Archivo</b> → <b>Guardar Excel de la obra</b>.</p>
 </section>
 
 <!-- ============================================================ OBRA -->
@@ -60,7 +67,6 @@
   <button data-tab="lluvia">Lluvia y parámetros</button>
   <button data-tab="resultados">Resultados</button>
   <button data-tab="hidrograma">Hidrograma</button>
-  <button data-tab="red">Red</button>
   <button data-tab="ayuda">Ayuda</button>
 </nav>
 
@@ -107,15 +113,41 @@
         <tbody></tbody>
       </table>
     </div>
-    <button id="btn-agregar">+ Agregar nodo</button>
-    <p class="nota">Tipo: <b>C</b> circular (dar Pend. o D, o ambos para verificar), <b>R</b> rectangular y <b>T</b> trapecial (dejar vacía una de B, Pend., Tirante o Talud).
-      “Recibe de”: nodos que descargan en este, separados por coma. Las celdas en gris muestran el valor que se usa si quedan vacías.</p>
+    <div class="debajo-tabla">
+      <button id="btn-agregar">+ Agregar nodo</button>
+      <p class="nota">Tipo: <b>C</b> circular (dar S o D, o ambos para verificar), <b>R</b> rectangular y <b>T</b> trapecial (dejar vacía una de B, S, h o talud).
+        “Recibe de”: nodos que descargan en este, separados por coma. Las celdas en gris muestran el valor que se usa si quedan vacías.
+        Al cambiar un dato la obra se recalcula sola.</p>
+    </div>
+
+    <div class="datos-abajo">
+      <section class="tarjeta">
+        <div class="tarjeta-cab">
+          <h3>Red</h3>
+          <span id="red-info" class="nota"></span>
+        </div>
+        <div id="red-leyenda" class="leyenda"></div>
+        <p id="red-avisos" class="avisos"></p>
+        <div id="graf-red" class="red-cont"></div>
+      </section>
+      <section class="tarjeta" id="tarjeta-nodo">
+        <div class="tarjeta-cab">
+          <h3 id="nodo-titulo">Nodo</h3>
+          <span class="botones-chicos">
+            <button id="btn-nodo-res" disabled>Ver en Resultados</button>
+            <button id="btn-nodo-hid" disabled>Abrir en Hidrograma</button>
+          </span>
+        </div>
+        <div id="nodo-ficha"></div>
+        <div id="nodo-hid" class="grafico-cont"></div>
+      </section>
+    </div>
   </section>
 
   <section id="tab-lluvia" class="tab">
     <div class="columnas">
-      <fieldset>
-        <legend>Curva de lluvia</legend>
+      <section class="tarjeta form">
+        <h3>Curva de lluvia</h3>
         <label>Recurrencia (R) <select id="ll-sel"></select></label>
         <p class="nota">Las curvas disponibles son las que trae la obra (hoja Lluvia, fórmula de la hoja Obra o archivos LLUVIA del sistema antiguo). Se calcula con la seleccionada.</p>
         <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (intensidad I en mm/h, duración d en minutos).</p>
@@ -124,9 +156,9 @@
         <label>c <input id="ll-c" type="number" step="any"></label>
         <p id="ll-tabla" class="nota"></p>
         <div id="graf-lluvia" class="grafico-cont chico"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Parámetros</legend>
+      </section>
+      <section class="tarjeta form">
+        <h3>Parámetros</h3>
         <label>Tiempo de viaje en conductos
           <select id="p-modo"><option value="L/V">Tv = L / V (velocidad del conducto)</option><option value="constante">Tv constante</option></select>
         </label>
@@ -135,13 +167,13 @@
         <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1" placeholder="5"></label>
         <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05" placeholder="0"></label>
         <label>Paso de diámetros comerciales (m) <input id="p-paso" type="number" min="0" step="0.05" placeholder="0.10"></label>
-        <p class="nota">Si un parámetro queda vacío se usa el valor en gris y se avisa al calcular.</p>
-      </fieldset>
-      <fieldset class="constantes">
-        <legend>Constantes del cálculo (solo lectura)</legend>
+        <p class="nota">Si un parámetro queda vacío se usa el valor en gris y se avisa. Cualquier cambio recalcula la obra.</p>
+      </section>
+      <section class="tarjeta constantes">
+        <h3>Constantes del cálculo (solo lectura)</h3>
         <p class="nota">No son datos de la obra: salen de las unidades y de la geometría, igual que en el sistema antiguo.</p>
         <table id="tabla-constantes" class="tabla"><thead><tr><th>Constante</th><th>Valor</th><th>Origen</th></tr></thead><tbody></tbody></table>
-      </fieldset>
+      </section>
     </div>
   </section>
 
@@ -152,23 +184,16 @@
       <button data-vista="comparacion">Comparación</button>
     </div>
     <p id="vista-desc" class="nota"></p>
-    <p id="res-vacio" class="nota">Todavía no se calculó. Presioná <b>Calcular</b>.</p>
+    <p id="res-vacio" class="vacio">Todavía no hay resultados: cargá nodos en <b>Datos</b>; la obra se calcula sola.</p>
     <div class="tabla-cont">
       <table id="tabla-res" class="tabla"><thead></thead><tbody></tbody></table>
     </div>
   </section>
 
   <section id="tab-hidrograma" class="tab">
-    <p id="hid-vacio" class="nota">Todavía no se calculó. Presioná <b>Calcular</b>.</p>
+    <p id="hid-vacio" class="vacio">Todavía no hay resultados: cargá nodos en <b>Datos</b>; la obra se calcula sola.</p>
     <div id="graf-hid" class="grafico-cont"></div>
     <p id="hid-info" class="nota"></p>
-  </section>
-
-  <section id="tab-red" class="tab">
-    <p id="red-info" class="nota"></p>
-    <div id="red-leyenda" class="leyenda"></div>
-    <p id="red-avisos" class="avisos"></p>
-    <div id="graf-red" class="red-cont"></div>
   </section>
 
   <section id="tab-ayuda" class="tab ayuda">
@@ -176,29 +201,35 @@
 
     <h3>1. Flujo de trabajo</h3>
     <ol>
-      <li><b>Abrir</b> la planilla de obra (o importar los archivos del sistema antiguo).</li>
-      <li>Revisar <b>Datos</b> (un nodo por fila) y <b>Lluvia y parámetros</b>.</li>
-      <li><b>Calcular</b>. Revisar la columna <b>Avisos</b>: datos completados por defecto o conductos sin solución.</li>
-      <li>Ajustar conductos (editar la fila y recalcular: aguas abajo se actualiza solo).</li>
-      <li><b>Guardar Excel</b> (la obra) y <b>Descargar resultados</b> / <b>PDF</b>.</li>
+      <li><b>Abrir</b> la planilla de obra (o importar los archivos del sistema antiguo, o empezar una obra vacía).</li>
+      <li>Revisar <b>Datos</b>: la tabla (un nodo por fila) y, debajo, el diagrama de la red y la ficha del nodo seleccionado con su hidrograma.</li>
+      <li>Cada cambio <b>recalcula la obra sola</b> en un segundo; el estado se ve junto a <b>Calcular</b> (que fuerza el cálculo).</li>
+      <li>Revisar la columna <b>Avisos</b> en Resultados: datos completados por defecto o conductos sin solución.</li>
+      <li>Menú <b>Archivo</b>: guardar el Excel de la obra, descargar los resultados o el PDF.</li>
     </ol>
 
-    <h3>2. Datos por nodo</h3>
+    <h3>2. Pestaña Datos</h3>
+    <table class="tabla compacta">
+      <tr><th>Elemento</th><th>Uso</th></tr>
+      <tr><td>Tabla</td><td>Datos de cada nodo. Clic en una fila (o en cualquiera de sus celdas) la selecciona.</td></tr>
+      <tr><td>Red</td><td>Conexiones de “Recibe de”: el agua corre de izquierda a derecha, las salidas quedan a la derecha. El color del nodo es su Qmáx y el grosor de la flecha, el caudal del tramo. Clic en un nodo: lo selecciona y resalta lo que drena a él. Informa nodos inexistentes o en ciclo.</td></tr>
+      <tr><td>Ficha del nodo</td><td>Resultados principales del nodo seleccionado y su hidrograma. “Ver en Resultados” y “Abrir en Hidrograma” llevan a esas pestañas con el nodo filtrado.</td></tr>
+    </table>
     <table class="tabla compacta">
       <tr><th>Campo</th><th>Significado</th></tr>
       <tr><td>Recibe de</td><td>Nodos que descargan en este (sin límite). Define la red; el orden de cálculo es automático.</td></tr>
-      <tr><td>Long.</td><td>Largo del tramo que sale del nodo.</td></tr>
+      <tr><td>Longitud (L)</td><td>Largo del tramo que sale del nodo.</td></tr>
       <tr><td>T inicio, Tc, A, C</td><td>Subcuenca propia: el área crece lineal de 0 (en T inicio) a A (en Tc). Para otras formas, botón <b>⋯</b> (puntos T:A:C).</td></tr>
-      <tr><td>Pend., D, B, Tirante, Talud</td><td>Datos del conducto. <b>La celda vacía es la incógnita.</b> Pendiente en ‰.</td></tr>
+      <tr><td>S, D, B, h, talud</td><td>Datos del conducto. <b>La celda vacía es la incógnita.</b> Pendiente en ‰.</td></tr>
       <tr><td>V fija / Tv fijo</td><td>Opcionales: imponen el tiempo de viaje del tramo.</td></tr>
     </table>
 
     <h3>3. Métodos</h3>
     <table class="tabla compacta">
       <tr><th></th><th>Completo (variable en el tiempo)</th><th>Simplificado (áreas fijas)</th></tr>
-      <tr><td>Área</td><td>A(t): lo que ya aporta en el minuto t, con los aportes de aguas arriba corridos por su retardo</td><td>Suma fija de todas las áreas</td></tr>
-      <tr><td>Intensidad</td><td>I(t) para t = 1…240 min</td><td>I(Tc), Tc = mayor tiempo acumulado</td></tr>
-      <tr><td>Caudal</td><td>Qmáx = máx Q(t) = C·A(t)·I(t)/360; nunca menor que el de aguas arriba</td><td>Q = C·A·I(Tc)/360</td></tr>
+      <tr><td>Área</td><td>A(t): lo que ya aporta en el minuto t, con los aportes de aguas arriba corridos por su retardo</td><td>Suma fija de todas las áreas (Af)</td></tr>
+      <tr><td>Intensidad</td><td>I(t) para t = 1…240 min</td><td>I(Tcf), Tcf = mayor tiempo acumulado</td></tr>
+      <tr><td>Caudal</td><td>Qmáx = máx Q(t) = C·A(t)·I(t)/360; nunca menor que el de aguas arriba</td><td>Q = Ceq·Af·I(Tcf)/360</td></tr>
       <tr><td>Uso</td><td>Resultado de diseño (igual a RACIONAL.EXE)</td><td>Referencia (igual a Libro1.xlsx)</td></tr>
     </table>
     <p>El completo nunca da menos que el simplificado. Difieren cuando una subcuenca cercana y rápida produce su pico antes de que llegue el agua de las lejanas.</p>
@@ -213,30 +244,25 @@
       <tr><td>C</td><td>Pendiente</td><td>D comercial (paso 0,10 m, respetando D mínimo); tirante y V</td></tr>
       <tr><td>C</td><td>D</td><td>Pendiente con llenado de caudal máximo (0,938·D)</td></tr>
       <tr><td>C</td><td>D y pendiente</td><td>Verificación. Si no alcanza, resultado <b>a presión</b> y pendiente de funcionamiento a presión</td></tr>
-      <tr><td>R</td><td>2 de B, Pend., Tirante</td><td>La tercera. Con Pend. vacía y “S a presión”, la calcula a sección llena</td></tr>
-      <tr><td>T</td><td>3 de B, Pend., Tirante, Talud</td><td>La cuarta</td></tr>
+      <tr><td>R</td><td>2 de B, S, h</td><td>La tercera. Con S vacía y “S a presión”, la calcula a sección llena</td></tr>
+      <tr><td>T</td><td>3 de B, S, h, talud</td><td>La cuarta</td></tr>
     </table>
     <p><b>Presión:</b> en circulares es un <i>resultado</i> (se informa en Resultados). La casilla “S a presión” solo existe en rectangulares con la pendiente como incógnita.</p>
 
     <h3>6. Lluvia: recurrencia (R)</h3>
-    <p>La obra guarda todas sus curvas (columnas de la hoja Lluvia, la fórmula y, al importar, todos los archivos LLUVIA). En <b>Lluvia y parámetros</b> se elige con cuál calcular; la recurrencia usada aparece en Resultados, en el Excel y en el PDF.</p>
+    <p>La obra guarda todas sus curvas (columnas de la hoja Lluvia, la fórmula y, al importar, todos los archivos LLUVIA). En <b>Lluvia y parámetros</b> se elige con cuál calcular; la recurrencia usada aparece junto a Calcular, en Resultados, en el Excel y en el PDF.</p>
 
     <h3>7. Avisos y valores por defecto</h3>
     <p>Una celda vacía toma un valor por defecto (n = 0,013; N° = 1; tipo C; parámetros de la obra) y siempre genera un aviso. Un C vacío vale 0: esa subcuenca no aporta.
       Las constantes del cálculo (360, llenado 0,938·D, …) son fijas y se ven en <b>Lluvia y parámetros</b>.</p>
 
-    <h3>8. Resultados y gráficos</h3>
-    <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, <b>Nodo</b> = nodos finales, Ninguno, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla, al hidrograma y a la red; el botón activo se ve en azul.
+    <h3>8. Resultados e Hidrograma</h3>
+    <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, <b>Nodo</b> = nodos finales, Ninguno, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla y al hidrograma; el botón activo se ve en azul.
       <b>Comparación</b> muestra para cada nodo el caudal y la sección de cada método y cuánto más da el completo. Nombres de Libro1: Ai = área propia, Af = área acumulada, Tci = Tc propio, Tcf = Tc acumulado (solo en el simplificado).
-      Con un nodo se ve su detalle; con varios, las curvas superpuestas (clic en una curva o en una fila para verla sola).</p>
+      En Hidrograma, con un nodo se ve su detalle; con varios, las curvas superpuestas (clic en una curva o en una fila para verla sola).</p>
 
-    <h3>9. Diagrama de la red</h3>
-    <p>La pestaña <b>Red</b> dibuja las conexiones cargadas en “Recibe de”: el agua corre de izquierda a derecha y las salidas quedan a la derecha.
-      Después de calcular, el color del nodo indica su Qmáx y el grosor de la flecha, el caudal del tramo. Clic en un nodo: resalta todo lo que drena a él (aplica el filtro); doble clic: su hidrograma.
-      Sirve también para revisar la red antes de calcular: los nodos inexistentes o en ciclo se informan arriba del diagrama.</p>
-
-    <h3>10. Archivos</h3>
-    <p>Entrada: hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>. Salida: <b>Resultados</b> (completo), <b>Clásico</b> (simplificado), <b>Comparación</b>, <b>Hidrogramas</b> y PDF.
+    <h3>9. Archivos</h3>
+    <p>Entrada: hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>. Salida: <b>Resultados</b> (completo, formato MUR), <b>Clásico</b> (simplificado), <b>Comparación</b>, <b>Hidrogramas</b> y PDF.
       Del sistema antiguo se importan DATOS, MTR, LLUVIA, IZQ, TTL y PRT. Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>
 </main>
@@ -245,7 +271,7 @@
 <dialog id="dlg-legacy">
   <form method="dialog">
     <h3>Importar obra del sistema antiguo</h3>
-    <p class="nota">Seleccioná juntos los archivos de la obra: <b>DATOS</b> (o DTS…), <b>LLUVIA…</b>, <b>MTR</b>, y opcionalmente <b>IZQ</b>, <b>TTL</b> y <b>PRT</b> (del PRT se toman los conductos ya diseñados).</p>
+    <p class="nota">Seleccioná juntos los archivos de la obra: <b>DATOS</b> (o DTS…), <b>LLUVIA…</b> (todas las recurrencias), <b>MTR</b>, y opcionalmente <b>IZQ</b>, <b>TTL</b> y <b>PRT</b> (del PRT se toman los conductos ya diseñados).</p>
     <input id="in-legacy" type="file" multiple>
     <label><input id="chk-izq" type="checkbox"> Tomar las conexiones de la columna “tramo” del IZQ</label>
     <menu><button value="cancel">Cancelar</button><button id="btn-legacy-ok" value="ok" class="primario">Importar</button></menu>
