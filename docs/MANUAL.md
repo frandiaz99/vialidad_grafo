@@ -225,6 +225,22 @@ Están definidas en `racional/core/constantes.py`.
 Se puede generar con `python -m racional plantilla obra.xlsx`. Los nombres de hojas y columnas no
 distinguen mayúsculas ni acentos.
 
+**Planillas con el formato de Libro1.** "Abrir Excel" también acepta planillas armadas como
+`Libro1.xlsx` (hojas `Datos`, `N`, `LLUVIA` y, opcionalmente, `MUR`). Se reconocen solas y se convierten así:
+
+| Hoja de Libro1 | Se toma como | Detalle |
+|---|---|---|
+| `Datos` | Nodos | Nodo, Tramo, T (Tc), A, C, Long. y Vesc (como V fija). R (años) elige la recurrencia. TV, Tf, Af, I y Q no se leen porque son cálculos |
+| `N` | Conexiones | Nodo y los nodos que recibe |
+| `LLUVIA` | Curvas de lluvia | Una por columna (R=2, R=5, …); se toleran las filas de título y de unidades |
+| `MUR` | Conductos | Tipo, N°, B o D, H1, talud, pendiente (x1000) y n. Si no está, los conductos quedan sin datos y se avisa |
+
+Los parámetros de obra que Libro1 no tiene (tiempo de entrada, duración, etc.) toman los valores por defecto,
+con aviso. Después de abrirla, **Archivo → Guardar Excel de la obra** la guarda con el formato nuevo.
+
+En cualquier planilla, la hoja `Lluvia` puede tener filas de título o de unidades antes de los datos: los datos
+empiezan en la primera fila con una duración numérica y el encabezado es la fila de arriba que empieza con "d".
+
 ### Hoja `Obra` (parámetro | valor)
 
 | Parámetro | Por defecto |
