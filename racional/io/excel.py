@@ -122,6 +122,8 @@ def _filas(ws):
 
 def leer_obra(path) -> Obra:
     wb = load_workbook(path, data_only=True)
+    if es_formato_libro1(wb):
+        return _leer_libro1(wb)
     p = {k: d for k, _, d in PARAMETROS_OBRA}
     cargados: set[str] = set()
     titulos = {k: t for k, t, _ in PARAMETROS_OBRA}
@@ -160,7 +162,8 @@ def leer_obra(path) -> Obra:
 
     ws = _hoja(wb, "Nodos")
     if ws is None:
-        raise ErrorPlanilla("Falta la hoja 'Nodos'")
+        raise ErrorPlanilla("Falta la hoja 'Nodos'. La planilla debe tener las hojas Obra, Nodos y Conexiones "
+                            "(o, con el formato de Libro1, las hojas Datos, N y LLUVIA)")
     enc, filas = _filas(ws)
     idx = {}
     for clave, titulo, alias in COLUMNAS_NODOS:
@@ -288,16 +291,7 @@ def _leer_lluvia(wb, p, dllv, cargados) -> list[CurvaIDF]:
     curvas: list[CurvaIDF] = []
     ws = _hoja(wb, "Lluvia")
     if ws is not None:
-        enc, filas = _filas(ws)
-        titulos = next((list(r) for r in ws.iter_rows(values_only=True)
-                        if any(isinstance(x, str) and x.strip() for x in r)), [])
-        for k in [k for k in range(1, len(enc)) if enc[k]]:
-            datos = sorted((int(_num(f[0])), _num(f[k])) for f in filas
-                           if isinstance(f[0], (int, float)) and k < len(f) and f[k] is not None)
-            if not (datos and datos[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(datos, datos[1:]))):
-                raise ErrorPlanilla(f"Hoja 'Lluvia', columna {titulos[k]!r}: las duraciones deben ser 1, 2, 3, ... "
-                                    "minutos sin saltos")
-            curvas.append(CurvaIDF.desde_tabla([i for _, i in datos], nombre=str(titulos[k]).strip()))
+        curvas = _curvas_de_tabla(ws)
     if ws is None or {"lluvia_a", "lluvia_b"} <= cargados:
         a, b, c = _num(p["lluvia_a"]), _num(p["lluvia_b"]), _num(p["lluvia_c"], 0.0)
         if a is None or b is None:
@@ -305,8 +299,138 @@ def _leer_lluvia(wb, p, dllv, cargados) -> list[CurvaIDF]:
         curvas.append(CurvaIDF.desde_formula(a, b, c, duracion_max=dllv,
                                              nombre=str(p.get("lluvia_nombre") or "Fórmula").strip()))
     if not curvas:
-        raise ErrorPlanilla("La hoja 'Lluvia' no tiene columnas de intensidad")
+        raise ErrorPlanilla("La hoja 'Lluvia' no tiene columnas de intensidad: se espera una columna 'd (min)' con "
+                            "1, 2, 3… y a su derecha una columna por recurrencia (R=2, R=5, …) con su nombre en la "
+                            "fila de encabezado")
     return curvas
+
+
+def _curvas_de_tabla(ws) -> list[CurvaIDF]:
+    """Lee una tabla de lluvia aunque tenga filas de título o de unidades antes de los datos
+    (como la hoja LLUVIA de Libro1): los datos empiezan en la primera fila con una duración numérica
+    en la columna A y el encabezado es la fila de arriba cuya columna A dice "d" (o la inmediata anterior)."""
+    filas = [list(r) for r in ws.iter_rows(values_only=True)]
+    inicio = next((i for i, f in enumerate(filas) if f and isinstance(f[0], (int, float))), None)
+    if inicio is None:
+        return []
+    cab = next((filas[i] for i in range(inicio - 1, -1, -1)
+                if filas[i] and _norm(filas[i][0]).startswith("d")), filas[inicio - 1] if inicio else [])
+    datos = [f for f in filas[inicio:] if f and isinstance(f[0], (int, float))]
+    curvas = []
+    for k in range(1, len(cab)):
+        if cab[k] in (None, "") or not any(k < len(f) and isinstance(f[k], (int, float)) for f in datos):
+            continue
+        serie = sorted((int(f[0]), float(f[k])) for f in datos if k < len(f) and isinstance(f[k], (int, float)))
+        if not (serie and serie[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(serie, serie[1:]))):
+            raise ErrorPlanilla(f"Hoja 'Lluvia', columna {cab[k]!r}: las duraciones deben ser 1, 2, 3, ... "
+                                "minutos sin saltos")
+        curvas.append(CurvaIDF.desde_tabla([i for _, i in serie], nombre=str(cab[k]).strip()))
+    return curvas
+
+
+# ---------------------------------------------------------------------------
+# Planillas con el formato de Libro1.xlsx (hojas Datos, N, LLUVIA y MUR)
+# ---------------------------------------------------------------------------
+
+
+def es_formato_libro1(wb) -> bool:
+    return _hoja(wb, "Nodos") is None and _hoja(wb, "Datos") is not None and _hoja(wb, "N") is not None
+
+
+def _leer_libro1(wb) -> Obra:
+    """Convierte una planilla como Libro1.xlsx:
+
+    Datos  Nodo | Tramo | T min (Tc) | A ha | C | Long. m | Vesc. m/s (-> V fija) | ... | R(años)
+           (TV, Tf, Af, I y Q son cálculos de la planilla y no se leen)
+    N      Nodo | Recibe | Recibe | ...
+    LLUVIA d | R=2 | R=5 | ... (con filas de título y unidades)
+    MUR    resultados con el formato del sistema antiguo: de ahí se toman los conductos
+           (Tipo, N°, B o D, H1, talud, pendiente x1000, n); si no está, quedan con valores por defecto.
+    """
+    par = Parametros()
+    obra = Obra(nombre="Obra (formato Libro1)", parametros=par)
+    avisos = obra.avisos
+    avisos.append("Planilla con formato Libro1 convertida: hoja Datos como Nodos, N como Conexiones y LLUVIA como curvas de lluvia"
+                  " (se usaron los parámetros de obra por defecto: tiempo de viaje L/V con la Vesc de cada tramo, "
+                  "tiempo de entrada 5 min, duración 240 min)")
+
+    # --- Datos
+    ws = _hoja(wb, "Datos")
+    enc, filas = _filas(ws)
+
+    def col(*nombres):
+        for n in nombres:
+            for k, e in enumerate(enc):
+                if e == n or e.startswith(n):
+                    return k
+        return None
+
+    k_nodo, k_tramo, k_t, k_a = col("nodo"), col("tramo"), col("tmin", "t"), col("aha", "a")
+    k_c, k_l, k_v, k_r = col("c"), col("longm", "long"), col("vescms", "vesc"), col("raños", "ranos", "r")
+    if k_nodo is None or k_a is None or k_t is None:
+        raise ErrorPlanilla("Hoja 'Datos' (formato Libro1): faltan las columnas Nodo, T o A")
+    recurrencia = None
+    for f in filas:
+        if not isinstance(f[k_nodo], (int, float)):
+            continue
+        val = lambda k: f[k] if k is not None and k < len(f) else None  # noqa: E731
+        nid = int(f[k_nodo])
+        tc, area, c = _num(val(k_t)), _num(val(k_a), 0.0), _num(val(k_c))
+        nodo_avisos = []
+        if c is None:
+            c = 0.0
+            if area:
+                nodo_avisos.append("C vacío: la subcuenca no aporta caudal")
+        iso = [Isocrona(par.t_inicio, 0.0, c), Isocrona(int(tc), area, c)] if tc and tc > par.t_inicio else (
+            [Isocrona(int(tc), area, c)] if tc else [])
+        obra.agregar(Nodo(id=nid, longitud=_num(val(k_l), 0.0), isocronas=iso, tramo=str(val(k_tramo) or ""),
+                          v_fija=_num(val(k_v)) or None, avisos=nodo_avisos))
+        if recurrencia is None and val(k_r) not in (None, ""):
+            recurrencia = f"R={_num(val(k_r)):g}"
+
+    # --- N (conexiones)
+    _, filas_n = _filas(_hoja(wb, "N"))
+    for f in filas_n:
+        if f and isinstance(f[0], (int, float)) and int(f[0]) in obra.nodos:
+            obra.nodos[int(f[0])].anteriores = [int(x) for x in f[1:] if isinstance(x, (int, float)) and x]
+
+    # --- MUR (conductos ya elegidos)
+    ws = _hoja(wb, "MUR")
+    con_mur = set()
+    if ws is not None:
+        for f in ws.iter_rows(min_row=1, values_only=True):
+            if not (f and isinstance(f[0], (int, float)) and int(f[0]) in obra.nodos and len(f) > 14):
+                continue
+            tipo = str(f[10] or "").strip().upper()[:1]
+            if tipo not in ("C", "R", "T"):
+                continue
+            pend, n, nc, dim, h1, talud = (_num(f[8]), _num(f[9]), _num(f[11]), _num(f[12]), _num(f[13]), _num(f[14]))
+            sec = SeccionSpec(tipo=tipo, nc=int(nc or 1), n=n or 0.013, pendiente=pend / 1000 if pend else None,
+                              h1=h1 or None)
+            if tipo == "C":
+                sec.diametro = dim or None
+            else:
+                sec.base = dim or None
+                sec.talud = (talud or None) if tipo == "T" else None
+            obra.nodos[int(f[0])].seccion = sec
+            con_mur.add(int(f[0]))
+    for nid, nodo in obra.nodos.items():
+        if nid not in con_mur:
+            nodo.avisos.append("Sin datos de conducto en la planilla (Libro1 no los trae en 'Datos' y no están en "
+                               "'MUR'): cargá tipo, pendiente o diámetro en la pestaña Datos")
+    titulo = ws["A1"].value if ws is not None else None
+    if isinstance(titulo, str) and titulo.strip():
+        obra.nombre = titulo.replace("RESULTADOS", "").strip(" -").strip() or obra.nombre
+
+    # --- lluvia
+    ws = _hoja(wb, "Lluvia")
+    curvas = _curvas_de_tabla(ws) if ws is not None else []
+    if not curvas:
+        curvas = [CurvaIDF.desde_formula(343, -0.481, 12, nombre="R=2")]
+        avisos.append("Sin hoja LLUVIA: se usó la curva I = 343 · d^-0,481 − 12 (R=2)")
+    sel = recurrencia if recurrencia and buscar_curva(curvas, recurrencia) else None
+    obra.fijar_curvas(curvas, sel)
+    return obra
 
 
 # ---------------------------------------------------------------------------
