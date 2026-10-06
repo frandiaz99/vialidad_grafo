@@ -3,7 +3,6 @@
 let obra = null;        // obra en edición (mismo formato que json_io.obra_a_dict)
 let resultados = null;  // última respuesta de /api/calcular
 let sucio = false;      // hay cambios sin guardar en Excel
-let vista = leerLocal("racional.vista") || "completo";  // completo | simplificado | comparacion
 let filtro = null;      // Set de ids visibles; null = todos
 let modoFiltro = "todos";  // botón rápido activo: todos | finales | ninguno | null (selección propia)
 const colorDe = new Map();  // nodo -> slot de color (1..8), estable mientras siga seleccionado
@@ -145,7 +144,7 @@ function cargar(o, texto) {
   $("#obra-nombre").hidden = false;
   $("#btn-resultados").disabled = true;
   $("#btn-pdf").disabled = true;
-  renderParametros(); renderDatos(); renderFiltro(); renderResultados();
+  renderParametros(); renderDatos(); renderFiltro(); renderResultados(); renderAvisosObra();
   mostrarTab("datos");
   guardarLocal();
   calcular({ silencioso: true });
@@ -189,9 +188,6 @@ function filaNodo(n, idx) {
     n.anteriores = v.split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x));
     invalidar();
   }, "corto"));
-  td(inputTxt(n.conducto, (v) => { n.conducto = v; sucio = true; guardarLocal(); }));
-  td(inputTxt(n.cuenca, (v) => { n.cuenca = v; sucio = true; guardarLocal(); }, "corto"));
-  td(inputTxt(n.tramo, (v) => { n.tramo = v; sucio = true; guardarLocal(); }, "corto"));
   td(inputNum(n.longitud, (v) => { n.longitud = v ?? 0; invalidar(); }));
 
   if (esSimple(n.isocronas)) {
@@ -245,6 +241,10 @@ function filaNodo(n, idx) {
   }
   td(inputNum(n.v_fija, (v) => { n.v_fija = v; invalidar(); }, "corto"));
   td(inputNum(n.tv_fijo, (v) => { n.tv_fijo = v; invalidar(); }, "corto"));
+  // rótulos: solo se muestran en las planillas, no intervienen en el cálculo
+  td(inputTxt(n.conducto, (v) => { n.conducto = v; sucio = true; guardarLocal(); }));
+  td(inputTxt(n.cuenca, (v) => { n.cuenca = v; sucio = true; guardarLocal(); }, "corto"));
+  td(inputTxt(n.tramo, (v) => { n.tramo = v; sucio = true; guardarLocal(); }, "corto"));
 
   td(
     el("button", { title: "Editar isócronas (T:A:C)", onclick: () => {
@@ -579,21 +579,15 @@ function enlazarFiltro() {
 }
 
 // ---------------------------------------------------------------- resultados
-const DESC_VISTA = {
-  completo: "Método completo (variable en el tiempo, el del sistema antiguo): el caudal máximo (Qmáx) es el mayor de Q(t) = C·A(t)·I(t)/360 " +
-    "para t = 1…240 min, y TQmáx es la duración de lluvia en que ocurre. No usa un Tc acumulado (Tcf). Mismas columnas que la hoja MUR. Es el resultado de diseño.",
-  simplificado: "Método simplificado (áreas fijas, el de Libro1): Q = Ceq·Af·I(Tcf)/360, con Tcf = mayor tiempo de concentración acumulado hasta el nodo. Solo como referencia.",
-  comparacion: "Para cada nodo, el caudal y la sección que da cada método. El completo es el de diseño; el simplificado, la referencia. " +
-    "«Diferencia de caudal» indica cuánto más (en %) da el completo. «Sí» en la última columna: con el simplificado el conducto quedaría distinto (fila resaltada).",
-};
+const DESC_RESULTADOS = "Método completo (variable en el tiempo, el del sistema antiguo): el caudal máximo (Qmáx) es el mayor de " +
+  "Q(t) = C·A(t)·I(t)/360 para t = 1…240 min, y TQmáx es la duración de lluvia en que ocurre. Mismas columnas que la hoja MUR.";
 function seccionTexto(h) {
   if (!h) return "";
   const dim = h.tipo === "C" ? `D ${fmt(h.dimension, 2)}` : `B ${fmt(h.dimension, 2)}`;
   return `${h.tipo}${h.nc > 1 ? " ×" + h.nc : ""} ${dim}`;
 }
 function renderResultados() {
-  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
-  $("#vista-desc").textContent = DESC_VISTA[vista] + (resultados ? ` Lluvia: ${resultados.lluvia}.` : "");
+  $("#vista-desc").textContent = DESC_RESULTADOS + (resultados ? ` Lluvia: ${resultados.lluvia}.` : "");
   const thead = $("#tabla-res thead"), tb = $("#tabla-res tbody");
   $("#res-vacio").hidden = !!resultados;
   if (!resultados || !obra) { thead.replaceChildren(); tb.replaceChildren(); return; }
@@ -602,63 +596,32 @@ function renderResultados() {
   const filas = resultados.nodos.filter((r) => vis.has(r.id));
   const tdn = (v) => el("td", { class: "num" }, v ?? "");
   const avisos = (lista) => el("td", { class: "avisos" }, [...new Set(lista || [])].join("; "));
-  let cab, fila, grupos = null, claseFila = () => "clic";
-  if (vista === "completo") {
-    // mismas columnas y orden que la hoja MUR (planilla de resultados del sistema antiguo)
-    cab = ["Nodo", "Tramo", "Tc propio (Tci) [min]", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]", "Coef. de escorrentía (C)",
+  // mismas columnas y orden que la hoja MUR (planilla de resultados del sistema antiguo)
+    const cab = ["Nodo", "Tramo", "Tc propio (Tci) [min]", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]", "Coef. de escorrentía (C)",
       "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Longitud (L) [m]", "Pendiente (S) [‰]", "Rugosidad de Manning (n)",
       "Tipo", "Cantidad (N°)", "Base o diámetro (B / D) [m]", "Altura del conducto (H1) [m]", "Talud (m)", "Velocidad (V) [m/s]",
       "Tirante (h) [m]", "Retardo (TR) [min]", "Caudal del sumidero (Qs) [l/s]", "A presión", "Avisos"];
-    grupos = [["", 11], ["Secciones", 5], ["", 2], ["Adicionales", 4]];
-    fila = (r) => { const h = r.hidraulica || {}; return [
+    const grupos = [["", 11], ["Secciones", 5], ["", 2], ["Adicionales", 4]];
+    const fila = (r) => { const h = r.hidraulica || {}; return [
       tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(r.tc_propio || ""), tdn(fmt(r.area_propia, 2)), tdn(fmt(r.area, 2)), tdn(r.c_propio ? fmt(r.c_propio, 2) : ""),
       tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), tdn(fmt(r.longitud, 2)), tdn(fmt(h.pendiente, 2)), tdn(h.n ?? ""),
       el("td", {}, (h.tipo || "").toLowerCase()), tdn(h.nc ?? ""), tdn(fmt(h.dimension, 2)), tdn(h.h1 ? fmt(h.h1, 2) : ""),
       tdn(h.tipo === "T" ? fmt(h.talud, 2) : ""), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.tirante, 2)),
       el("td", { class: "num", title: `Origen del retardo: ${r.origen_tv}` }, `${r.tr}${r.origen_tv && r.origen_tv !== "L/V" ? " *" : ""}`),
       tdn(fmt(r.q_sumidero, 1)), el("td", {}, h.presion ? "SÍ" : ""), avisos(r.avisos)]; };
-  } else if (vista === "simplificado") {
-    cab = ["Nodo", "Tramo", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]", "Coef. equivalente (Ceq)", "Tc propio (Tci) [min]",
-      "Tc acumulado (Tcf) [min]", "Intensidad (I) [mm/h]", "Caudal (Q) [m³/s]", "Sección", "Tirante (h) [m]", "Velocidad (V) [m/s]",
-      "Pendiente (S) [‰]", "Tiempo de viaje (Tv) [min]", "A presión", "Avisos"];
-    fila = (r) => { const c = r.clasico || {}, h = c.hidraulica || {}; return [
-      tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.area_propia, 2)), tdn(fmt(c.area, 2)), tdn(fmt(c.c_eq, 3)), tdn(r.tc_propio || ""),
-      tdn(c.tc), tdn(fmt(c.intensidad, 2)),
-      tdn(fmt(c.q, 3)), el("td", {}, seccionTexto(c.hidraulica)), tdn(fmt(h.tirante, 2)), tdn(fmt(h.velocidad, 2)), tdn(fmt(h.pendiente, 2)),
-      el("td", { class: "num", title: `Origen del Tv: ${c.origen_tv}` }, `${c.tv ?? ""}${c.origen_tv && c.origen_tv !== "L/V" ? " *" : ""}`),
-      el("td", {}, h.presion ? "SÍ" : ""), avisos(c.avisos)]; };
-  } else {
-    cab = ["Nodo", "Tramo", "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Sección",
-      "Caudal (Q) [m³/s]", "Tc acumulado (Tcf) [min]", "Sección", "Diferencia de caudal [%]", "¿Cambia la sección?"];
-    grupos = [["", 2], ["Método completo (diseño)", 3], ["Método simplificado (referencia)", 3], ["Diferencia", 2]];
-    fila = (r) => { const c = r.clasico || {};
-      const dif = c.q ? (r.q_max - c.q) / c.q * 100 : null;
-      const sc = seccionTexto(r.hidraulica), ss = seccionTexto(c.hidraulica);
-      return [tdn(r.id), el("td", {}, tramo[r.id] || ""), tdn(fmt(r.q_max, 3)), tdn(r.t_q_max), el("td", {}, sc),
-        tdn(fmt(c.q, 3)), tdn(c.tc), el("td", {}, ss),
-        el("td", { class: `num ${dif > 0.05 ? "destacado" : ""}` }, dif === null ? "" : `${dif > 0 ? "+" : ""}${dif.toFixed(1)}`),
-        el("td", { class: sc !== ss ? "destacado" : "" }, sc !== ss ? "Sí" : "No")]; };
-    claseFila = (r) => (seccionTexto(r.hidraulica) !== seccionTexto((r.clasico || {}).hidraulica) ? "clic cambia" : "clic");
-  }
   const filasCab = [el("tr", {}, ...cab.map((c) => el("th", {}, c)))];
-  if (grupos) filasCab.unshift(el("tr", { class: "grupos" }, ...grupos.map(([t, n]) => el("th", { colspan: n }, t))));
+  filasCab.unshift(el("tr", { class: "grupos" }, ...grupos.map(([t, n]) => el("th", { colspan: n }, t))));
   thead.replaceChildren(...filasCab);
-  tb.replaceChildren(...filas.map((r) => el("tr", { class: claseFila(r), title: "Ver el hidrograma de este nodo",
+  tb.replaceChildren(...filas.map((r) => el("tr", { class: r.avisos.length ? "clic con-aviso" : "clic", title: "Ver el hidrograma de este nodo",
     onclick: () => { fijarFiltro(new Set([r.id])); mostrarTab("hidrograma"); } }, ...fila(r))));
 }
 
-/** Hidrograma de un nodo: Q(t) del método completo con su máximo y el punto del simplificado en su Tcf. */
+/** Hidrograma de un nodo: Q(t) con su máximo. */
 function hidrogramaNodo(cont, r) {
-  const c = r.clasico || {};
   const int = resultados.intensidad;
-  const leyenda = [{ slot: 1, texto: `Completo: caudal Q(t) — caudal máximo (Qmáx) ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
+  const leyenda = [{ slot: 1, texto: `Caudal Q(t) — caudal máximo (Qmáx) ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min` }];
   const verticales = [{ x: r.t_q_max, slot: 1 }];
   const puntos = [{ x: r.t_q_max, y: r.q_max, slot: 1 }];
-  if (c.tc && c.tc <= r.q.length) {
-    leyenda.push({ slot: 2, guion: true, texto: `Simplificado: caudal (Q) ${fmt(c.q, 3)} m³/s con Tc acumulado (Tcf) ${c.tc} min` });
-    verticales.push({ x: c.tc, slot: 2 });
-    puntos.push({ x: c.tc, y: c.q, slot: 2 });
-  }
   graficoLineas(cont, [{ id: r.id, nombre: `Q nodo ${r.id}`, y: r.q, slot: 1 }], {
     xlabel: "Duración de la lluvia (t) [min]", ylabel: "Caudal (Q) [m³/s]", unidad: "m³/s", leyenda, verticales, puntos,
     titulo: `Hidrograma del nodo ${r.id}`, extraTooltip: (i) => [`I = ${fmt(int[i], 1)} mm/h`],
@@ -860,10 +823,9 @@ function renderNodo() {
     ...dato("Sección", r.hidraulica ? `${seccionTexto(r.hidraulica)}${h.presion ? " · a presión" : ""}` : "—"),
     ...dato("Velocidad (V) / Tirante (h)", r.hidraulica ? `${fmt(h.velocidad, 2)} m/s / ${fmt(h.tirante, 2)} m` : "—"),
     ...dato("Retardo del tramo (TR)", `${r.tr} min${r.origen_tv && r.origen_tv !== "L/V" ? ` (${r.origen_tv})` : ""}`),
-    ...dato("Simplificado: Q con Tcf", r.clasico ? `${fmt(r.clasico.q, 3)} m³/s con ${r.clasico.tc} min` : "—"),
   );
   partes.push(dl);
-  const av = [...new Set([...(r.avisos || []), ...((r.clasico || {}).avisos || [])])];
+  const av = [...new Set(r.avisos || [])];
   if (av.length) partes.push(el("p", { class: "avisos" }, av.join("; ")));
   ficha.replaceChildren(...partes);
   hidrogramaNodo(graf, r);
@@ -879,6 +841,36 @@ function mostrarTab(t) {
   if (t === "hidrograma") graficoHidrograma();
   if (t === "lluvia") graficoLluvia();
   if (t === "datos") renderPanelDatos();
+}
+
+/** Avisos que afectan a toda la obra (p. ej. tramos sin conducto): quedan fijos arriba de las pestañas. */
+function renderAvisosObra() {
+  const caja = $("#avisos-obra");
+  const lista = resultados ? (resultados.avisos_obra || []).filter((a) => a.startsWith("ATENCIÓN")) : [];
+  caja.hidden = !lista.length;
+  caja.textContent = lista.join("\n");
+}
+
+// ---------------------------------------------------------------- importar sistema antiguo
+const ARCHIVOS_LEGACY = [
+  { nombre: "DATOS", patron: /^(DATOS|DTS)/i, uso: "Longitud y subcuenca (T, A, C) de cada nodo", necesario: true },
+  { nombre: "MTR", patron: /^MTR/i, uso: "Conexiones entre nodos (o IZQ con tramos)", necesario: true },
+  { nombre: "LLUVIA…", patron: /^LLUVIA/i, uso: "Curvas de lluvia (todas las recurrencias)", necesario: true },
+  { nombre: "PRT", patron: /^PRT/i, uso: "Conductos (tipo, n, pendiente, D o B). Sin él el retardo es 0 y el caudal sale mayor", necesario: true },
+  { nombre: "D", patron: /^D\d*$/i, uso: "Qué LLUVIA usó la corrida", necesario: false },
+  { nombre: "IZQ", patron: /^IZQ/i, uso: "Rótulos: nombre del conducto, nombre de la cuenca y tramo", necesario: false },
+  { nombre: "TTL", patron: /^TTL/i, uso: "Nombre de la obra", necesario: false },
+];
+function renderListaLegacy() {
+  const nombres = [...$("#in-legacy").files].map((f) => f.name);
+  const usaIzq = $("#chk-izq").checked;
+  $("#leg-lista").replaceChildren(...ARCHIVOS_LEGACY.map((a) => {
+    const hallados = nombres.filter((n) => a.patron.test(n));
+    const opcional = !a.necesario || (a.nombre === "MTR" && usaIzq);
+    const estado = hallados.length ? `✓ ${hallados.join(", ")}` : opcional ? "—" : "falta";
+    return el("tr", { class: hallados.length ? "ok" : opcional ? "" : "falta" },
+      el("td", {}, el("b", {}, a.nombre)), el("td", {}, opcional ? "Opcional" : "Necesario"), el("td", {}, a.uso), el("td", {}, estado));
+  }));
 }
 
 async function calcular({ silencioso = false } = {}) {
@@ -897,7 +889,7 @@ async function calcular({ silencioso = false } = {}) {
     $("#btn-resultados").disabled = $("#btn-pdf").disabled = desactualizado;
     fijarFiltro(filtro, null, modoFiltro);
     if (!silencioso) {
-      const avisos = resultados.nodos.filter((n) => n.avisos.length || (n.clasico && n.clasico.avisos.length)).length;
+      const avisos = resultados.nodos.filter((n) => n.avisos.length).length;
       const obraAv = resultados.avisos_obra || [];
       mensaje(`${resultados.nodos.length} nodos calculados con la lluvia ${resultados.lluvia}` + (avisos ? ` — ${avisos} con avisos (ver columna Avisos en Resultados)` : "") +
         (obraAv.length ? "\n" + obraAv.join("\n") : ""), false);
@@ -909,6 +901,7 @@ async function calcular({ silencioso = false } = {}) {
     calculando = false;
     estado();
     renderPanelDatos();
+    renderAvisosObra();
     if (repetir) { repetir = false; calcular({ silencioso: true }); }
   }
 }
@@ -916,9 +909,6 @@ async function calcular({ silencioso = false } = {}) {
 function iniciar() {
   renderConstantes();
   document.querySelectorAll(".pestanas button").forEach((b) => b.addEventListener("click", () => mostrarTab(b.dataset.tab)));
-  document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => {
-    vista = b.dataset.vista; escribirLocal("racional.vista", vista); renderResultados();
-  }));
   enlazarParametros();
   enlazarFiltro();
   $("#btn-calcular").addEventListener("click", () => calcular({ silencioso: false }));
@@ -953,7 +943,9 @@ function iniciar() {
     catch (err) { mensaje(err.message, true); }
     e.target.value = "";
   });
-  $("#op-legacy").addEventListener("click", () => $("#dlg-legacy").showModal());
+  $("#op-legacy").addEventListener("click", () => { renderListaLegacy(); $("#dlg-legacy").showModal(); });
+  $("#in-legacy").addEventListener("change", renderListaLegacy);
+  $("#chk-izq").addEventListener("change", renderListaLegacy);
   $("#dlg-legacy").addEventListener("close", async () => {
     if ($("#dlg-legacy").returnValue !== "ok") return;
     const files = $("#in-legacy").files;
@@ -961,7 +953,10 @@ function iniciar() {
     const fd = new FormData();
     for (const f of files) fd.append("archivos", f);
     fd.append("mtr_de_izq", $("#chk-izq").checked ? "1" : "0");
-    try { cargar(await (await api("/api/importar-legacy", { method: "POST", body: fd })).json(), `Obra importada (${files.length} archivos).`); }
+    try {
+      const o = await (await api("/api/importar-legacy", { method: "POST", body: fd })).json();
+      cargar(o, `Obra importada (${files.length} archivos, lluvia ${o.lluvia?.seleccion ?? ""}).` + (o.verificacion ? "\n" + o.verificacion : ""));
+    }
     catch (err) { mensaje(err.message, true); }
     $("#in-legacy").value = "";
   });

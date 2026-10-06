@@ -41,8 +41,8 @@ def _norm(s) -> str:
 # Columnas de la hoja Nodos: clave interna -> (encabezado, alias normalizados)
 COLUMNAS_NODOS = [
     ("nodo", "Nodo", []),
-    ("conducto", "Conducto", []),
-    ("cuenca", "Cuenca", []),
+    ("conducto", "Nombre del conducto", []),
+    ("cuenca", "Nombre de la cuenca", []),
     ("tramo", "Tramo", []),
     ("longitud", "Long. (m)", ["long", "longitud", "longm", "l"]),
     ("t_inicio", "T inicio (min)", ["tinicio", "tentrada", "t0"]),
@@ -543,14 +543,8 @@ MUR_COLUMNAS = ["Nodo", "Tramo", "T  min", "A   ha", "C", "Qmáx.  m³/s", "TQm�
                 "n Manning", "Tipo", "N°", "B(m)", "H(m)", "talud", "V m/s", "H   m"]
 
 
-def _seccion_texto(h) -> str:
-    if h is None:
-        return ""
-    dim = f"D {h.dimension:.2f}" if h.tipo == "C" else f"B {h.dimension:.2f}"
-    return f"{h.tipo}{' x' + str(h.nc) if h.nc > 1 else ''} {dim}"
-
-
-def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> None:
+def escribir_resultados(obra: Obra, res_h: dict, path) -> None:
+    from ..core.hidrograma import avisos_generales
     from ..core.red import orden_de_calculo
 
     wb = Workbook()
@@ -562,12 +556,13 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
     ws["A1"] = f"RESULTADOS - {obra.nombre}"
     ws["A1"].font = Font(bold=True, size=13)
     ws["I1"] = f"Lluvia {obra.lluvia.nombre}" + (f": {obra.lluvia.formula}" if obra.lluvia.formula else "")
-    ws["A2"] = ("Método completo (variable en el tiempo).  Tiempo de viaje: " + par.modo_tv
+    ws["A2"] = ("Método racional variable en el tiempo (el de RACIONAL.EXE).  Tiempo de viaje: " + par.modo_tv
                 + (f" = {par.tv_constante} min" if par.modo_tv == MODO_TV_CONSTANTE else ""))
-    if obra.avisos:
-        ws["I2"] = "Avisos: " + "; ".join(obra.avisos)
+    avisos = obra.avisos + avisos_generales(res_h)
+    if avisos:
+        ws["I2"] = "Avisos: " + "; ".join(avisos)
         ws["I2"].font = Font(color="B3261E")
-    titulos = MUR_COLUMNAS + ["Área propia (Ai) [ha]", "Conducto", "Cuenca", "Recibe de", "Q sumidero (l/s)",
+    titulos = MUR_COLUMNAS + ["Área propia (Ai) [ha]", "Nombre del conducto", "Nombre de la cuenca", "Recibe de", "Q sumidero (l/s)",
                               "Retardo (min)", "Origen del retardo", "A presión", "Avisos"]
     _encabezado(ws, titulos, fila=4)
     for texto, desde, hasta in (("Secciones", 11, 15), ("Adicionales (sistema nuevo)", 18, len(titulos))):
@@ -590,38 +585,6 @@ def escribir_resultados(obra: Obra, res_h: dict, res_c: dict | None, path) -> No
             "; ".join(r.avisos),
         ])
     ws.column_dimensions[get_column_letter(len(titulos))].width = 50
-
-    if res_c is not None:
-        ws = wb.create_sheet("Clásico")
-        _encabezado(ws, ["Nodo", "Tramo", "Área propia (Ai) [ha]", "Área acumulada (Af) [ha]",
-                         "Coef. de escorrentía equivalente (Ceq)", "Tc propio (Tci) [min]", "Tc acumulado (Tcf) [min]",
-                         "Intensidad (I) [mm/h]", "Caudal (Q) [m³/s]", "Tipo", "Diámetro o base (D / B) [m]",
-                         "Tirante (h) [m]", "Velocidad (V) [m/s]", "Tiempo de viaje (Tv) [min]", "Origen del Tv", "Avisos"])
-        for nid in orden:
-            nodo, r = obra.nodos[nid], res_c[nid]
-            h = r.hidraulica
-            ws.append([nid, nodo.tramo, round(nodo.area_propia, 4), round(r.area, 4), round(r.c_equivalente, 4),
-                       nodo.tc_propio or None, r.tc, round(r.intensidad, 2), round(r.q, 4), h.tipo if h else None,
-                       round(h.dimension, 3) if h else None, round(h.tirante, 3) if h else None,
-                       round(h.velocidad, 3) if h else None, r.tv, r.origen_tv, "; ".join(r.avisos)])
-        ws = wb.create_sheet("Comparación")
-        ws["A1"] = ("Método completo = resultado de diseño; método simplificado = referencia. "
-                    "Diferencia de caudal = cuánto más da el completo que el simplificado. "
-                    "'Sí' en la última columna: con el simplificado el conducto quedaría distinto.")
-        titulos = ["Nodo", "Tramo", "Caudal máximo (Qmáx) [m³/s]", "Tiempo del máximo (TQmáx) [min]", "Sección",
-                   "Caudal (Q) [m³/s]", "Tc acumulado (Tcf) [min]", "Sección",
-                   "Diferencia de caudal [%]", "¿Cambia la sección?"]
-        _encabezado(ws, titulos, fila=3)
-        for texto, desde, hasta in (("Método completo (diseño)", 3, 5), ("Método simplificado (referencia)", 6, 8),
-                                    ("Diferencia", 9, 10)):
-            ws.merge_cells(start_row=2, start_column=desde, end_row=2, end_column=hasta)
-            c = ws.cell(row=2, column=desde, value=texto)
-            c.font, c.fill, c.alignment = _TITULO, _RELLENO, Alignment(horizontal="center")
-        for nid in orden:
-            rh, rc = res_h[nid], res_c[nid]
-            sc, ss = _seccion_texto(rh.hidraulica), _seccion_texto(rc.hidraulica)
-            ws.append([nid, obra.nodos[nid].tramo, round(rh.q_max, 4), rh.t_q_max, sc, round(rc.q, 4), rc.tc, ss,
-                       round((rh.q_max - rc.q) / rc.q * 100, 1) if rc.q else None, "Sí" if sc != ss else "No"])
 
     ws = wb.create_sheet("Hidrogramas")
     _encabezado(ws, ["t (min)", "I (mm/h)"] + [f"Q nodo {nid} (m³/s)" for nid in orden])

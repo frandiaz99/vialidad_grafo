@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from racional.core import clasico, hidrograma
+from racional.core import hidrograma
 from racional.io import excel, json_io, legacy
 
 HARAS = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
@@ -77,18 +77,14 @@ def test_json_actual_y_formato_anterior():
     d["lluvia"] = {"nombre": "R=2", "coeficientes": [343, -0.481, 12], "valores": []}
     o = json_io.obra_desde_dict(d)
     assert o.lluvia.coeficientes == (343, -0.481, 12)
-    assert json_io.resultados_a_dict(o, hidrograma.calcular(o), clasico.calcular(o))["lluvia"] == "R=2"
+    assert json_io.resultados_a_dict(o, hidrograma.calcular(o))["lluvia"] == "R=2"
 
 
 def test_hojas_de_salida_con_nombres_completos(tmp_path):
     obra = excel.plantilla_ejemplo()
-    excel.escribir_resultados(obra, hidrograma.calcular(obra), clasico.calcular(obra), tmp_path / "r.xlsx")
+    excel.escribir_resultados(obra, hidrograma.calcular(obra), tmp_path / "r.xlsx")
     wb = load_workbook(tmp_path / "r.xlsx")
     res = [c.value for c in wb["Resultados"][4]]
     assert res[:17] == excel.MUR_COLUMNAS and "Área propia (Ai) [ha]" in res
     assert "R=2" in wb["Resultados"]["I1"].value
-    cla = [c.value for c in wb["Clásico"][1]]
-    assert "Tc propio (Tci) [min]" in cla and "Tc acumulado (Tcf) [min]" in cla and "Área acumulada (Af) [ha]" in cla
-    comp = wb["Comparación"]
-    assert comp["C2"].value == "Método completo (diseño)"
-    assert [c.value for c in comp[3]][-1] == "¿Cambia la sección?"
+    assert wb.sheetnames == ["Resultados", "Hidrogramas"]

@@ -1,8 +1,8 @@
-"""Caso chico de Libro1.xlsx: hoja MUR (hidrogramas) y hoja Datos (método clásico)."""
+"""Caso chico de Libro1.xlsx: hoja MUR y el mismo caso con L = 1000 m."""
 
 import pytest
 
-from racional.core import clasico, hidrograma
+from racional.core import hidrograma
 from racional.core.hidraulica import SeccionSpec
 from racional.core.lluvia import CurvaIDF
 from racional.core.modelo import Isocrona, Nodo, Obra, Parametros
@@ -42,20 +42,21 @@ def test_hoja_mur():
         assert round(r.hidraulica.tirante, 2) == h
 
 
-def test_hoja_datos_metodo_clasico():
-    res = clasico.calcular(obra(1000, "constante", 33))
-    esperado = {1: (0.5, 8, 0.10), 2: (1.0, 15, 0.14), 3: (1.75, 48, 0.12),
-                4: (3.75, 81, 0.18), 5: (1.0, 15, 0.14), 6: (6.25, 114, 0.24)}
-    for i, (a, tc, q) in esperado.items():
-        assert res[i].area == pytest.approx(a)
-        assert res[i].tc == tc
-        assert round(res[i].q, 2) == q
+def test_longitud_1000_con_velocidad_del_conducto():
+    """L = 1000 m y el retardo L/V del conducto (como RACIONAL.EXE)."""
+    res = hidrograma.calcular(obra(1000))
+    esperado = {1: (0.095, 8, 20), 2: (0.135, 15, 17), 3: (0.154, 32, 17), 4: (0.255, 49, 15),
+                5: (0.135, 15, 17), 6: (0.366, 40, 13)}
+    for i, (q, t, tr) in esperado.items():
+        assert (round(res[i].q_max, 3), res[i].t_q_max, res[i].tr) == (q, t, tr)
 
 
-def test_hidrograma_nunca_menor_que_clasico():
-    rh = hidrograma.calcular(obra(1000, "constante", 33))
-    rc = clasico.calcular(obra(1000, "constante", 33))
-    for i in TC_A:
-        assert rh[i].q_max >= rc[i].q - 1e-9
-    assert rh[6].q_max == pytest.approx(0.275, abs=0.001)
-    assert rh[6].t_q_max == 58
+def test_longitud_1000_con_v_fija_de_libro1():
+    o = obra(1000)
+    for n in o.nodos.values():
+        n.v_fija = 0.5  # columna Vesc de Libro1: TV = 1000 / 0,5 / 60 = 33 min
+    res = hidrograma.calcular(o)
+    assert all(r.origen_tv == "V fija" for r in res.values())
+    assert res[1].tr == 33  # el resto del redondeo (+20 s) se arrastra aguas abajo
+    assert res[6].q_max == pytest.approx(0.275, abs=0.001)
+    assert res[6].t_q_max == 58

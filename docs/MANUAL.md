@@ -6,12 +6,13 @@ Aplicación que dimensiona desagües pluviales (caños y canales) con el método
 
 ## 1. Qué calcula
 
-Para cada nodo de la red calcula el caudal con **dos métodos** y dimensiona el conducto:
+Para cada nodo de la red calcula el caudal con el **método variable en el tiempo** (hidrograma), el mismo
+de `RACIONAL.EXE`, y dimensiona el conducto. El área que aporta A(t) y la intensidad I(t) varían minuto a
+minuto: se calcula Q para cada minuto de 1 a 240 y se toma el máximo. Las cuentas se hacen como el programa
+original (precisión simple y valores redondeados a 2 decimales entre nodos), así que los resultados son
+**idénticos** a los del sistema antiguo (punto 5.3).
 
-| Método | ¿Qué varía con el tiempo? | Uso en el sistema nuevo |
-|---|---|---|
-| **Variable en el tiempo** (hidrograma) | El área que aporta A(t) y la intensidad I(t). Se calcula Q para cada minuto de 1 a 240 y se toma el máximo | **Resultado principal.** Es el cálculo del sistema antiguo; da los mismos resultados |
-| **De áreas fijas** (clásico) | Solo I, evaluada una vez en I(Tc). El área es fija: la suma de todas las áreas | **Solo para comparar.** Es el cálculo de `Libro1.xlsx` (con sus errores corregidos) |
+El método de áreas fijas de `Libro1.xlsx` (Q = C·Af·I(Tcf)/360) ya no se calcula.
 
 Pasos, en orden de aguas arriba hacia aguas abajo (el orden lo arma el programa a partir de las
 conexiones):
@@ -46,7 +47,7 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 | Opción | Qué hace |
 |---|---|
 | Abrir Excel | Carga una planilla de obra (ver punto 4) |
-| Importar sistema antiguo | Carga los archivos del sistema antiguo (`DATOS`, `MTR`, `LLUVIA…`, `IZQ`, `TTL`, `PRT`) |
+| Importar sistema antiguo | Carga los archivos de texto del sistema antiguo. Necesarios: `DATOS`, `MTR`, `LLUVIA…` y `PRT` (ver punto 5.2). El diálogo muestra qué archivo se reconoció y cuál falta |
 | Obra nueva vacía | Empieza sin nodos, con los parámetros por defecto. Con **Archivo → Guardar Excel de la obra** se obtiene una planilla vacía con el formato correcto |
 | Continuar | Aparece si hay una obra de la sesión anterior en este equipo |
 
@@ -63,14 +64,19 @@ El ejemplo de `Libro1.xlsx` ya no está en la pantalla de inicio; sigue disponib
 | Archivo ▾ | Guardar Excel de la obra · Descargar resultados (.xlsx) · Planillas para imprimir (PDF). Los dos últimos se habilitan cuando los resultados están al día |
 | Inicio | Vuelve a la pantalla de inicio (avisa si hay cambios sin guardar en Excel) |
 
+**Aviso en rojo arriba de las pestañas.** Aparece cuando hay tramos sin conducto calculable (sin datos de
+conducto, sin V fija y sin Tv fijo). En esos tramos no hay velocidad, el retardo queda en 0 y el agua llega
+de golpe aguas abajo: los caudales salen **mayores** que los reales. Es lo que pasa al importar una obra del
+sistema antiguo sin el archivo `PRT`.
+
 **Pestañas**
 
 | Pestaña | Contenido |
 |---|---|
 | Datos | **Arriba**, la tabla editable de nodos: la celda punteada es la incógnita; las celdas en gris muestran el valor por defecto; el botón ⋯ edita varias isócronas; "S a presión" solo existe en rectangulares con la pendiente vacía (en circulares la presión es un resultado). **Abajo**, a la izquierda el diagrama de la **red** (el agua corre hacia la derecha, color del nodo = Qmáx, grosor de la flecha = caudal del tramo, informa nodos inexistentes o en ciclo) y a la derecha la **ficha del nodo seleccionado** con sus resultados principales y su hidrograma. Clic en una fila o en un nodo del diagrama lo selecciona en los dos: la fila se resalta, el nodo lleva un aro y se atenúa lo que no drena a él. "Ver en Resultados" y "Abrir en Hidrograma" llevan a esas pestañas con el nodo filtrado |
 | Lluvia y parámetros | Fórmula de lluvia, gráfico I(d), tiempo de viaje, tiempo de entrada, diámetro mínimo y el recuadro de constantes del cálculo (solo lectura) |
-| Resultados | Selector **Completo** (variable en el tiempo) / **Simplificado** (áreas fijas) / **Comparación**; cada vista muestra solo sus columnas. Clic en una fila → hidrograma de ese nodo |
-| Hidrograma | Curvas Q(t) de los nodos del filtro, superpuestas. Hasta 8 nodos van en color con leyenda y su Qmáx marcado; con más, en gris, y al pasar el mouse se resalta una. Con un solo nodo se ve el detalle: Qmáx del completo y Q del simplificado en su Tc. Tooltip con t, Q(t) e I(t) |
+| Resultados | Tabla con las columnas de la hoja MUR (ver abajo). Clic en una fila → hidrograma de ese nodo |
+| Hidrograma | Curvas Q(t) de los nodos del filtro, superpuestas. Hasta 8 nodos van en color con leyenda y su Qmáx marcado; con más, en gris, y al pasar el mouse se resalta una. Con un solo nodo se ve el detalle con su Qmáx. Tooltip con t, Q(t) e I(t) |
 | Ayuda | Guía rápida para el ingeniero |
 
 **Filtro de nodos** (en Resultados e Hidrograma, se aplica a los dos): Todos, **Nodo** (los nodos
@@ -78,17 +84,10 @@ finales: los que no descargan en otro), Ninguno, rangos escritos ("1-10, 15, 22"
 **aguas arriba de** un nodo (el colector completo) o una lista con casillas. El botón rápido activo se ve en
 azul; al escribir rangos o elegir "aguas arriba de" no queda ninguno marcado. Clic en una curva deja solo ese nodo.
 
-**Vistas de Resultados.** Los encabezados usan el nombre completo con la sigla entre paréntesis y la unidad
-entre corchetes, por ejemplo "Tc propio (Tci) [min]":
-
-| Vista | Columnas principales |
-|---|---|
-| Completo | Tc propio (Tci), Área propia (Ai), Área acumulada (Af), C, Caudal máximo (Qmáx), Tiempo del máximo (TQmáx), L, S, n, sección, V, tirante, retardo (TR), sumidero. No tiene Tc acumulado (Tcf): el método completo no lo usa, busca el máximo de Q(t) |
-| Simplificado | Ai, Af, Coef. equivalente (Ceq), Tci, Tc acumulado (Tcf), Intensidad (I) = I(Tcf), Caudal (Q), sección, Tv |
-| Comparación | Para cada nodo: bloque **Método completo (diseño)** con Qmáx, TQmáx y sección; bloque **Método simplificado (referencia)** con Q, Tcf y sección; y **Diferencia**: cuánto más da el completo (%) y si cambia la sección. Las filas donde cambia la sección se resaltan |
-
-Ai, Af, Tci y Tcf son los nombres de las hojas `A` y `Tc` de Libro1: Ai = área propia, Af = área acumulada,
-Tci = Tc propio, Tcf = Tc acumulado.
+**Columnas de Resultados.** Los encabezados usan el nombre completo con la sigla entre paréntesis y la unidad
+entre corchetes, por ejemplo "Tc propio (Tci) [min]": Tc propio (Tci), Área propia (Ai), Área acumulada (Af), C,
+Caudal máximo (Qmáx), Tiempo del máximo (TQmáx), L, S, n, sección, V, tirante, retardo (TR), sumidero y avisos.
+Ai, Af y Tci son los nombres de las hojas `A` y `Tc` de Libro1.
 
 En la pestaña **Lluvia y parámetros**, "Tiempo de viaje constante (Tv)" solo se puede editar si el modo es
 "Tv constante". Todos los valores de esa pestaña son **valores por defecto** en una obra nueva y en el
@@ -113,7 +112,7 @@ La obra en edición se guarda en el navegador y se puede retomar con "Continuar"
 | Comando | Qué hace |
 |---|---|
 | `plantilla <archivo>` | Genera una planilla de ejemplo |
-| `calcular <obra.xlsx> [-o salida] [--pdf] [--sin-clasico]` | Calcula y genera `<obra>_resultados.xlsx` (y el PDF con `--pdf`) |
+| `calcular <obra.xlsx> [-o salida] [--pdf]` | Calcula y genera `<obra>_resultados.xlsx` (y el PDF con `--pdf`) |
 | `importar <carpeta o archivo D> [-s S] [--mtr-de-izq] -o <obra.xlsx>` | Convierte una obra del sistema antiguo a la planilla nueva |
 
 ## 3. Casos que considera
@@ -180,8 +179,8 @@ Además, en todos los tipos:
 ### 3.6 Avisos
 
 El cálculo no se detiene por un nodo con problemas: ese nodo queda con un aviso en la columna "Avisos".
-- **Faltan datos o no hay solución hidráulica:** el nodo no se dimensiona y se toma retardo 0.
-- **Tc mayor que la duración de lluvia disponible:** se avisa en el método de áreas fijas.
+- **Faltan datos o no hay solución hidráulica:** el nodo no se dimensiona y se toma retardo 0. Además
+  aparece el aviso general en rojo (punto 2.2), porque con retardo 0 los caudales aguas abajo salen mayores.
 
 ### 3.7 Valores por defecto (siempre con aviso)
 
@@ -263,7 +262,7 @@ Debajo de los parámetros hay un bloque gris **"Constantes del cálculo"** que e
 | Columna | Fija / calculada | Descripción |
 |---|---|---|
 | Nodo | Fija | Número del nodo |
-| Conducto, Cuenca, Tramo | Fija | Rótulos (como el `IZQ` del sistema antiguo) |
+| Nombre del conducto, Nombre de la cuenca, Tramo | Opcional | Rótulos para las planillas (como el `IZQ` del sistema antiguo); no intervienen en el cálculo. También se aceptan los encabezados "Conducto" y "Cuenca" |
 | Long. (m) | Fija | Largo del tramo que sale del nodo |
 | T inicio (min) | Fija | Cuándo empieza a aportar la subcuenca (vacío = tiempo de entrada por defecto) |
 | Tc (min) | Fija | Cuándo aporta completa |
@@ -294,11 +293,9 @@ celda ("1, 2").
 
 ### Planilla de resultados
 
-| Hoja | Contenido | Método |
+| Hoja | Contenido | |
 |---|---|---|
 | `Resultados` | **Formato de la hoja MUR** (planilla PLR del sistema antiguo): Nodo, Tramo, T (Tc propio), A (acumulada), C, Qmáx, TQmáx, Long., Pend. (x1000), n Manning, Secciones (Tipo, N°, B o D, H1, talud), V, H (tirante). A la derecha, columnas adicionales: conducto, cuenca, recibe de, sumidero (l/s), retardo y su origen, presión, avisos. Arriba, la lluvia y los avisos de la obra | Variable en el tiempo |
-| `Clásico` | Área propia (Ai), Área acumulada (Af), Ceq, Tc propio (Tci), Tc acumulado (Tcf), Intensidad (I), Caudal (Q), sección, Tv y su origen | Áreas fijas |
-| `Comparación` | Mismo formato que la vista Comparación: bloques método completo / simplificado / diferencia, con una explicación arriba | Ambos |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
 
 El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
@@ -320,35 +317,45 @@ El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla d
 | `TMP` (archivo interno) | Hoja `Hidrogramas` |
 | `PRT` + `PLR.EXE` por LPT1 | Hoja `Resultados` y PDF |
 | `PLD.EXE` por LPT1 | PDF (planilla de datos) |
-| Solo método variable en el tiempo | Variable en el tiempo + áreas fijas para comparar |
+| Cuentas en precisión simple (REAL*4) y valores a 2 decimales en `TMP` | Se emulan igual: los resultados coinciden al centésimo |
 
 ### 5.2 Importar obras del sistema antiguo
 
-Desde la web ("Importar sistema viejo", seleccionando los archivos juntos) o con
-`python -m racional importar`.
+Desde la web ("Importar sistema antiguo", seleccionando los archivos juntos; se puede seleccionar la
+carpeta entera: lo que no se usa se ignora) o con `python -m racional importar`.
 
-| Archivo | Obligatorio | Qué se toma |
+| Archivo | ¿Necesario? | Qué se toma |
 |---|---|---|
-| `DATOS` (o `DTS…`) | Sí | Longitudes e isócronas |
-| `LLUVIA…` | Sí | Intensidades |
-| `MTR` | Sí, salvo que se use el `IZQ` | Conexiones |
-| `IZQ` | No | Rótulos; con "tramo" también las conexiones (opción `--mtr-de-izq`) |
+| `DATOS` (o `DTS…`) | **Sí** | Longitud de cada tramo e isócronas (T, A, C) de cada subcuenca |
+| `MTR` | **Sí**, salvo que se use el `IZQ` | Conexiones entre nodos |
+| `LLUVIA…` | **Sí** | Intensidades. Conviene subir todas las recurrencias (`LLUVIA02`, `LLUVIA10`, …): se elige una en pantalla |
+| `PRT` | **Sí**, para obtener el mismo resultado | Conductos (tipo, N°, n, pendiente, D o B, talud). `RACIONAL.EXE` los pedía **por teclado** durante la corrida y solo quedaron guardados en el `PRT`. Sin él no hay velocidad, el retardo es 0 y los caudales salen mayores. Con él, además, se verifica el resultado (punto 5.3) |
+| `D` | No | Archivo de control: indica con qué `LLUVIA` se hizo la corrida, y esa queda seleccionada |
+| `IZQ` | No | Rótulos (conducto, cuenca, tramo); con "tramo" también las conexiones (opción `--mtr-de-izq`) |
 | `TTL` | No | Nombre de la obra y texto de la fórmula |
-| `PRT` | No | Conductos ya diseñados (tipo, N°, n, pendiente, D o B, talud) |
+| `TMP`, `S`, `*.EXE` | No se usan | `TMP` es un archivo intermedio del cálculo |
+
+Al importar con el `PRT`, el mensaje informa la **verificación**: "los N nodos dan el mismo Qmáx y TQmáx" o la
+lista de nodos que difieren.
 
 Los archivos del sistema antiguo terminan con el carácter de fin de archivo de DOS y usan
 codificación CP437; el importador los lee directamente.
 
 ### 5.3 Verificación contra el sistema antiguo
 
-Las pruebas (`.venv\Scripts\python -m pytest`, 28 pruebas) recalculan las corridas guardadas del
-sistema antiguo:
+Las pruebas (`.venv\Scripts\python -m pytest`) recalculan las corridas guardadas del sistema antiguo y
+comparan con sus archivos `PRT` y `TMP`:
 
 | Obra | Nodos | Resultado |
 |---|---|---|
-| Haras | 99 (canales trapeciales) | Coinciden Qmáx, T Qmáx, retardo, velocidad, tirante y sumidero. Un empate numérico en el nodo 99 (2,6355 contra 2,6353), por la precisión simple del Fortran |
-| Esmeraldas | 41 (caños circulares) | Coinciden todos los valores |
-| `Libro1.xlsx` | 6 | Se reproducen la hoja `MUR` (variable en el tiempo) y la hoja `Datos` (áreas fijas) |
+| Haras | 99 (canales trapeciales) | Coinciden los 240 valores de A(t) de cada nodo, Qmáx, T Qmáx, retardo, velocidad, tirante y sumidero |
+| Esmeraldas | 41 (caños circulares) | Ídem |
+| MB (`b10`, lluvia R = 10) | 100 (canales trapeciales) | Ídem. Nodo 100: 8,63 m³/s a los 34 min, igual que `MB-PLANILLA-MUR-10años.pdf` |
+| `Libro1.xlsx` | 6 | Se reproduce la hoja `MUR` |
+
+Para coincidir al centésimo, el cálculo emula dos detalles del Fortran original: las variables son de
+precisión simple (un 0,095 queda 0,0949999 y se graba 0,09) y el archivo `TMP` graba 0,00 los valores menores
+que 0,01.
 
 ## 6. Instalación para desarrollo y generación del .exe
 
@@ -381,12 +388,12 @@ El `.exe` queda en `dist\Racional.exe`.
 | C | Dato | Columna **C** |
 | Long. m | Dato | Columna **Long. (m)** |
 | Vesc. m/s | Dato | Columna **V fija (m/s)** (opcional). Si queda vacía, la velocidad sale del caño dimensionado |
-| TV min | Cálculo (L / V / 60) | **Retardo (min)** en `Resultados` y **Tv** en `Clásico` |
-| Tf min | Cálculo (Tc acumulado) | **Tc** de la hoja `Clásico` y del bloque "Método de áreas fijas" |
+| TV min | Cálculo (L / V / 60) | **Retardo (min)** en `Resultados` |
+| Tf min | Cálculo (Tc acumulado) | No se usa: el método variable en el tiempo busca el máximo de Q(t) |
 | Af ha | Cálculo (área acumulada) | **A acum. (ha)** |
 | R (años) | Dato | **Recurrencia** en la hoja `Obra` (elige la columna de la hoja `Lluvia`) |
-| I (mm/h) | Cálculo: I(Tc) | **I (mm/h)** en la hoja `Clásico` |
-| Q (m³/s) | Cálculo | **Q** del método de áreas fijas. El resultado principal es **Qmáx** (método variable en el tiempo) |
+| I (mm/h) | Cálculo: I(Tf) | No se usa: la intensidad varía con el tiempo, I(t) (hoja `Hidrogramas`) |
+| Q (m³/s) | Cálculo (áreas fijas) | El resultado es **Qmáx** (método variable en el tiempo) |
 
 La app agrega **T inicio** (cuándo empieza a aportar la subcuenca), que Libro1 no tenía.
 
@@ -396,7 +403,7 @@ La app agrega **T inicio** (cuándo empieza a aportar la subcuenca), que Libro1 
 |---|---|---|
 | N | Nodo y los nodos que recibe | Hoja **`Conexiones`** o columna **"Recibe de"** |
 | A | Cálculo intermedio del área acumulada | No se carga: se muestra como **A acum.** |
-| Tc | Tci (dato) y Tcf (cálculo) | Tci = columna **Tc**; Tcf = **Tc** del método de áreas fijas |
+| Tc | Tci (dato) y Tcf (cálculo) | Tci = columna **Tc**; Tcf no se usa |
 | LLUVIA | Tabla d \| R=2 \| R=5 … | Hoja **`Lluvia`** (mismo formato) o fórmula a, b, c de la hoja `Obra` |
 | MUR | Resultados con el formato del sistema antiguo | Hoja **`Resultados`**, pestaña Resultados y PDF. Tipo, N°, n y Pend. pasan a ser **datos** de la hoja `Nodos`; D/B, tirante y V se calculan |
 
@@ -427,8 +434,6 @@ Qué es fijo y qué varía con el tiempo en la entrada:
 
 | Hoja | Pantalla | Qué muestra | ¿Fijo o en el tiempo? |
 |---|---|---|---|
-| `Resultados` | Pestaña Resultados, vista **Completo** (mismas columnas, formato MUR) | T, A acum., C, Qmáx, TQmáx, Long., pendiente, n, sección, V, tirante, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
-| `Clásico` | Pestaña Resultados, bloque "Método de áreas fijas" | A acum., C equivalente, Tc, I(Tc), Q, sección, Tv | Todo fijo |
-| `Comparación` | Columna **Dif. %** | Q de los dos métodos y su diferencia | — |
-| `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) y el punto del método de áreas fijas |
+| `Resultados` | Pestaña Resultados (mismas columnas, formato MUR) | T, A acum., C, Qmáx, TQmáx, Long., pendiente, n, sección, V, tirante, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
+| `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) |
 | PDF | Menú **Archivo → Planillas para imprimir** | Planillas de datos y de resultados | — |

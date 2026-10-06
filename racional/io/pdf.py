@@ -51,7 +51,7 @@ def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
     orden = orden_de_calculo(obra)
 
     # 1ª planilla: datos
-    filas = [["Nodo", "Conducto", "Cuenca", "Tramo", "Recibe de", "Long. (m)", "Isócronas  T(min) / A(ha) / C"]]
+    filas = [["Nodo", "Nombre del\nconducto", "Nombre de\nla cuenca", "Tramo", "Recibe de", "Long. (m)", "Isócronas  T(min) / A(ha) / C"]]
     for nid in orden:
         n = obra.nodos[nid]
         iso = "   ".join(f"{p.t} / {p.area:.2f} / {p.c:.2f}" for p in n.isocronas)
@@ -61,7 +61,7 @@ def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
                       PageBreak()] + cab
 
     # 2ª planilla: resultados
-    filas = [["Nodo", "Conducto", "Cuenca", "Tramo", "Qmáx\nm³/s", "T Qmáx\nmin", "Long.\nm", "Pend.\n‰", "n",
+    filas = [["Nodo", "Nombre del\nconducto", "Nombre de\nla cuenca", "Tramo", "Qmáx\nm³/s", "T Qmáx\nmin", "Long.\nm", "Pend.\n‰", "n",
               "Sección", "Tirante\nm", "Veloc.\nm/s", "Sumidero\nl/s", "Retardo\nmin"]]
     for nid in orden:
         n, r = obra.nodos[nid], res_h[nid]

@@ -12,6 +12,10 @@ TTL       80A1 x 3, I2                                      obra, fórmula (2 l�
 PRT       F7.2,I4,F8.2,F9.5,F7.4,A1,A1,I4,3F7.2,F8.2,       resultados por nodo
           F9.2,F9.6,F6.2
 TMP       2I3, F6.2, F8.2, 240F8.2                          nodo, TR, DIF, Qmáx, AC(t)
+
+Para rearmar una obra hacen falta DATOS, MTR (o IZQ con tramos), LLUVIAxx y PRT: los conductos se
+ingresaban por teclado en RACIONAL.EXE y solo quedaron guardados en el PRT. D indica qué LLUVIA se usó;
+IZQ y TTL aportan rótulos y el nombre de la obra. TMP es un archivo intermedio y no se necesita.
 """
 
 from __future__ import annotations
@@ -281,7 +285,32 @@ def obra_desde_archivos(
         if k < len(prts):
             nodo.seccion = seccion_desde_prt(prts[k])
         obra.agregar(nodo)
+    if not prts:
+        obra.avisos.append(
+            "Falta el archivo PRT: los conductos (tipo, n, pendiente, D o B) se tipeaban en pantalla en RACIONAL.EXE "
+            "y solo quedaron guardados en el PRT. Sin ellos no hay velocidad, el retardo de cada tramo es 0 y los "
+            "caudales salen mayores que los del sistema antiguo. Importá también el PRT o cargá los conductos en Datos.")
     return obra
+
+
+def verificar_contra_prt(obra: Obra, res: dict, prt) -> str:
+    """Compara Qmáx y TQmáx calculados con los del PRT del sistema antiguo (registro k = fila k)."""
+    regs = leer_prt(prt)
+    distintos = []
+    for (nid, r), p in zip(((nid, res[nid]) for nid in obra.nodos), regs):
+        if abs(round(r.q_max + 1e-9, 2) - p.q_max) > 0.005 or r.t_q_max != p.t_q_max:
+            distintos.append(f"nodo {nid}: {r.q_max:.2f} m³/s en {r.t_q_max} min (antiguo {p.q_max:.2f} en {p.t_q_max})")
+    n = min(len(regs), len(obra.nodos))
+    if not distintos:
+        return f"Verificación contra el PRT del sistema antiguo: los {n} nodos dan el mismo Qmáx y TQmáx."
+    return (f"Verificación contra el PRT del sistema antiguo: {len(distintos)} de {n} nodos difieren — "
+            + "; ".join(distintos[:10]) + (" …" if len(distintos) > 10 else ""))
+
+
+def lluvia_de_control(path_d) -> str | None:
+    """Nombre del archivo de lluvia que figura en el archivo de control D (3.ª línea), p. ej. "LLUVIA10"."""
+    d = leer_control(path_d)
+    return re.split(r"[\\/]", d[2])[-1] if len(d) >= 3 else None
 
 
 def obra_desde_control(path_d, path_s=None, **kw) -> Obra:

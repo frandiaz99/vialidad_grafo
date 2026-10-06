@@ -2,7 +2,7 @@
 
 from openpyxl import Workbook, load_workbook
 
-from racional.core import clasico, hidrograma
+from racional.core import hidrograma
 from racional.core.constantes import CONSTANTES
 from racional.io import excel, json_io
 from racional.web.app import create_app
@@ -10,14 +10,13 @@ from tests.test_libro1 import obra as obra_libro1
 
 
 def test_v_fija_reproduce_hoja_datos_de_libro1():
-    """Libro1 usa Vesc = 0,5 m/s y L = 1000 m: TV = 33 min, sin modo constante."""
+    """Libro1 usa Vesc = 0,5 m/s y L = 1000 m: TV = 33 min en cada tramo."""
     o = obra_libro1(1000, "L/V")
     for n in o.nodos.values():
         n.v_fija = 0.5
-    res = clasico.calcular(o)
-    assert {i: r.tc for i, r in res.items()} == {1: 8, 2: 15, 3: 48, 4: 81, 5: 15, 6: 114}
-    assert all(r.tv == 33 and r.origen_tv == "V fija" for r in res.values())
-    assert round(res[6].q, 2) == 0.24
+    res = hidrograma.calcular(o)
+    assert res[1].tr == 33 and all(r.origen_tv == "V fija" for r in res.values())
+    assert round(res[6].q_max, 3) == 0.275
 
 
 def test_prioridad_tv_fijo_v_fija_modo_obra():

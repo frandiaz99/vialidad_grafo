@@ -128,6 +128,9 @@ En Esmeraldas se usó un diámetro mínimo de 0,60 m, que no queda grabado en ni
 
 ## 3. Los dos métodos de cálculo
 
+> **Estado actual:** el sistema nuevo calcula solo el método variable en el tiempo (el de `RACIONAL.EXE`).
+> El método de áreas fijas se describe acá como análisis de `Libro1.xlsx`, pero ya no está en la app.
+
 Los dos usan **Q = C · A · I / 360**. La diferencia está en **qué A y qué I** se usan.
 
 | | Método de áreas fijas (clásico) | Método variable en el tiempo (hidrograma) |
@@ -301,3 +304,41 @@ sin que se note.
 - Haras: el `MTR` no corresponde a los resultados guardados.
 - Todo es interactivo por consola, sin forma de repetir una corrida. Imprime directo a LPT1 y usa
   rutas fijas (`c:\1\...`).
+
+## 6. Diferencia en la obra MB (R = 10 años)
+
+**Caso.** La planilla del sistema antiguo (`MB-PLANILLA-MUR-10años.pdf`) da 8,63 m³/s a los 34 min en el nodo
+100; el sistema nuevo (`obra_MB.pdf`) daba 13,51 m³/s a los 13 min.
+
+**Causa: faltaban los conductos.** En `obra_MB.pdf` la columna Sección está vacía y el retardo es 0 en los 100
+nodos. `RACIONAL.EXE` pedía el conducto de cada nodo **por teclado** (tipo, n, pendiente, dimensiones) y solo
+lo guardaba en el archivo `PRT`. Si la obra se importa sin el `PRT`, no hay conducto, no hay velocidad y el
+retardo de cada tramo queda en 0: el agua de toda la cuenca llega al mismo tiempo al nodo de salida y los picos
+se suman. Por eso el caudal sale mayor (13,51 contra 8,63) y antes (13 min contra 34).
+
+Los datos que sí se importaron estaban bien: los caudales de sumidero de las dos planillas coinciden (nodo 1:
+197 l/s en ambas), así que áreas, C y lluvia son iguales.
+
+**Comprobación** con los archivos de `b10/b10`:
+
+| Archivos importados | Nodo 100 | Retardos |
+|---|---|---|
+| `DATOS`, `MTR`, `LLUVIA10` | 13,5 m³/s a los 13 min | 0 en todos los tramos |
+| `DATOS`, `MTR`, `LLUVIA10` y `PRT` | **8,63 m³/s a los 34 min** | Iguales a los del `TMP` |
+
+Con el `PRT`, los 100 nodos coinciden con el sistema antiguo en Qmáx, TQmáx, retardo y en los 240 valores de
+A(t) del `TMP`.
+
+**Diferencias de centésimos.** Antes de este análisis quedaban diferencias de hasta 0,02 m³/s (8,62 o 8,65
+contra 8,63). Venían de dos detalles del Fortran que ahora se emulan:
+
+1. Las variables `AC`, `AUX` y `Q` de `RCNL12.FOR` son `REAL` (precisión simple). Por ejemplo 0,95 / 5 · 0,5 =
+   0,095 queda 0,0949999 y el `TMP` lo graba 0,09, no 0,10.
+2. Al grabar el `TMP` con formato F8.2, los valores menores que 0,01 (por ejemplo 0,008) se graban 0,00.
+
+**Cambios hechos a partir de este caso:**
+
+- La importación marca el `PRT` como **necesario** y avisa si falta.
+- Arriba de las pestañas aparece un aviso en rojo cuando hay tramos sin conducto.
+- Al importar con el `PRT`, se informa si el resultado coincide con el del sistema antiguo.
+- El archivo `D` indica con qué lluvia se hizo la corrida, y esa queda seleccionada.
