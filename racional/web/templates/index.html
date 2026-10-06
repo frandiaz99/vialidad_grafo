@@ -41,12 +41,12 @@
   <div class="opciones">
     <label class="opcion primaria">
       <span class="titulo">Abrir Excel</span>
-      <span class="detalle">Planilla de obra (.xlsx) con las hojas Obra, Nodos, Conexiones…</span>
+      <span class="detalle">Planilla de obra (.xlsx) con las hojas Obra, Nodos y Conexiones (y opcionales Isocronas y Lluvia), o una planilla con el formato de Libro1</span>
       <input id="in-excel" type="file" accept=".xlsx" hidden>
     </label>
     <button id="op-legacy" class="opcion">
       <span class="titulo">Importar sistema antiguo</span>
-      <span class="detalle">Archivos DATOS, MTR, LLUVIA, IZQ, TTL y PRT de RACIONAL.EXE</span>
+      <span class="detalle">Archivos de texto de RACIONAL.EXE. Necesarios: DATOS, MTR, LLUVIA y PRT</span>
     </button>
     <button id="op-vacia" class="opcion">
       <span class="titulo">Obra nueva vacía</span>
@@ -62,6 +62,7 @@
 
 <!-- ============================================================ OBRA -->
 <div id="trabajo" hidden>
+<div id="avisos-obra" class="avisos-obra" role="alert" hidden></div>
 <nav class="pestanas" role="tablist">
   <button data-tab="datos" class="activa">Datos</button>
   <button data-tab="lluvia">Lluvia y parámetros</button>
@@ -95,18 +96,20 @@
       <table id="tabla-nodos" class="tabla">
         <thead>
         <tr class="grupos">
-          <th colspan="6">Nodo y tramo</th>
+          <th colspan="3">Nodo</th>
           <th colspan="4">Subcuenca propia</th>
           <th colspan="10">Conducto (dejar vacía la incógnita)</th>
           <th colspan="2">Tiempo de viaje (opcional)</th>
+          <th colspan="3" title="Solo aparecen en las planillas; no intervienen en el cálculo">Rótulos (solo para planillas)</th>
           <th></th>
         </tr>
         <tr>
-          <th>Nodo</th><th>Recibe de</th><th>Conducto</th><th>Cuenca</th><th>Tramo</th><th>Longitud (L) [m]</th>
+          <th>Nodo</th><th>Recibe de</th><th>Longitud (L) [m]</th>
           <th>Tiempo de inicio (T inicio) [min]</th><th>Tiempo de concentración (Tc) [min]</th><th>Área (A) [ha]</th><th>Coef. de escorrentía (C)</th>
           <th>Tipo</th><th>Cantidad de conductos (N°)</th><th>Rugosidad de Manning (n)</th><th>Pendiente (S) [‰]</th><th>Diámetro (D) [m]</th><th>Base (B) [m]</th><th>Tirante (h) [m]</th><th>Talud (m)</th><th>Altura del conducto (H1) [m]</th>
           <th title="Solo rectangulares con la pendiente vacía: calcula la pendiente a sección llena. En circulares la condición a presión es un resultado.">S a presión (solo R)</th>
           <th title="Si se carga, el tiempo de viaje del tramo es L / V fija">Velocidad fija (V) [m/s]</th><th title="Si se carga, es el tiempo de viaje del tramo (tiene prioridad)">Tiempo de viaje fijo (Tv) [min]</th>
+          <th title="Nombre o rótulo del conducto en el plano (p. ej. Colector B). No son las medidas: esas van en el grupo Conducto">Nombre del conducto</th><th>Nombre de la cuenca</th><th title="Rótulo, p. ej. 1-3. La conexión real se carga en Recibe de">Tramo</th>
           <th></th>
         </tr>
         </thead>
@@ -178,11 +181,6 @@
   </section>
 
   <section id="tab-resultados" class="tab">
-    <div class="segmentado vistas" role="group" aria-label="Método">
-      <button data-vista="completo" title="Método variable en el tiempo (hidrograma), el del sistema antiguo">Completo</button>
-      <button data-vista="simplificado" title="Método de áreas fijas (clásico), el de Libro1.xlsx">Simplificado</button>
-      <button data-vista="comparacion">Comparación</button>
-    </div>
     <p id="vista-desc" class="nota"></p>
     <p id="res-vacio" class="vacio">Todavía no hay resultados: cargá nodos en <b>Datos</b>; la obra se calcula sola.</p>
     <div class="tabla-cont">
@@ -224,15 +222,16 @@
       <tr><td>V fija / Tv fijo</td><td>Opcionales: imponen el tiempo de viaje del tramo.</td></tr>
     </table>
 
-    <h3>3. Métodos</h3>
+    <h3>3. Cálculo (el de RACIONAL.EXE)</h3>
     <table class="tabla compacta">
-      <tr><th></th><th>Completo (variable en el tiempo)</th><th>Simplificado (áreas fijas)</th></tr>
-      <tr><td>Área</td><td>A(t): lo que ya aporta en el minuto t, con los aportes de aguas arriba corridos por su retardo</td><td>Suma fija de todas las áreas (Af)</td></tr>
-      <tr><td>Intensidad</td><td>I(t) para t = 1…240 min</td><td>I(Tcf), Tcf = mayor tiempo acumulado</td></tr>
-      <tr><td>Caudal</td><td>Qmáx = máx Q(t) = C·A(t)·I(t)/360; nunca menor que el de aguas arriba</td><td>Q = Ceq·Af·I(Tcf)/360</td></tr>
-      <tr><td>Uso</td><td>Resultado de diseño (igual a RACIONAL.EXE)</td><td>Referencia (igual a Libro1.xlsx)</td></tr>
+      <tr><th>Paso</th><th>Qué hace</th></tr>
+      <tr><td>Área que aporta</td><td>A(t): lo que ya aporta en el minuto t; la subcuenca propia crece de 0 (T inicio) a A (Tc) y los aportes de aguas arriba llegan corridos por su retardo</td></tr>
+      <tr><td>Caudal</td><td>Q(t) = C·A(t)·I(t)/360 para t = 1…240 min; Qmáx es el mayor y nunca menor que el de aguas arriba</td></tr>
+      <tr><td>Conducto</td><td>Se dimensiona o verifica con Qmáx (Manning) y da la velocidad V</td></tr>
+      <tr><td>Retardo</td><td>TR = L / V redondeado a minutos; corre el hidrograma hacia el nodo siguiente</td></tr>
     </table>
-    <p>El completo nunca da menos que el simplificado. Difieren cuando una subcuenca cercana y rápida produce su pico antes de que llegue el agua de las lejanas.</p>
+    <p>Las cuentas se hacen como el programa original (precisión simple y valores redondeados a 2 decimales entre nodos), así que los resultados coinciden con los del sistema antiguo.
+      <b>Sin conducto ni V fija no hay velocidad:</b> el retardo queda en 0, todos los picos se suman a la vez y los caudales salen mayores. La app lo avisa arriba de las pestañas.</p>
 
     <h3>4. Tiempo de viaje del tramo</h3>
     <p>Gana el primero cargado: <b>Tv fijo</b> → <b>V fija</b> (L / V fija) → <b>Tv constante</b> de la obra → <b>L / V</b> del conducto dimensionado.
@@ -257,14 +256,24 @@
       Las constantes del cálculo (360, llenado 0,938·D, …) son fijas y se ven en <b>Lluvia y parámetros</b>.</p>
 
     <h3>8. Resultados e Hidrograma</h3>
-    <p>Vistas <b>Completo</b>, <b>Simplificado</b> y <b>Comparación</b>. El filtro de nodos (Todos, <b>Nodo</b> = nodos finales, Ninguno, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla y al hidrograma; el botón activo se ve en azul.
-      <b>Comparación</b> muestra para cada nodo el caudal y la sección de cada método y cuánto más da el completo. Nombres de Libro1: Ai = área propia, Af = área acumulada, Tci = Tc propio, Tcf = Tc acumulado (solo en el simplificado).
+    <p>Resultados usa las columnas de la hoja MUR. El filtro de nodos (Todos, <b>Nodo</b> = nodos finales, Ninguno, rangos como “1-10, 15”, o todo lo que está <b>aguas arriba de</b> un nodo) se aplica a la tabla y al hidrograma; el botón activo se ve en azul.
+      Nombres de Libro1: Ai = área propia, Af = área acumulada, Tci = Tc propio.
       En Hidrograma, con un nodo se ve su detalle; con varios, las curvas superpuestas (clic en una curva o en una fila para verla sola).</p>
 
-    <h3>9. Archivos</h3>
-    <p>Entrada: hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>. Salida: <b>Resultados</b> (completo, formato MUR), <b>Clásico</b> (simplificado), <b>Comparación</b>, <b>Hidrogramas</b> y PDF.
-      “Abrir Excel” también acepta planillas con el formato de <b>Libro1</b> (hojas Datos, N, LLUVIA y MUR): se convierten solas y conviene guardarlas luego con el formato nuevo.
-      Del sistema antiguo se importan DATOS, MTR, LLUVIA, IZQ, TTL y PRT. Más detalle en <code>docs/MANUAL.md</code>.</p>
+    <h3>9. Archivos de entrada</h3>
+    <p><b>Abrir Excel:</b> hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>, o una planilla con el formato de <b>Libro1</b> (hojas Datos, N, LLUVIA y MUR).</p>
+    <p><b>Importar sistema antiguo:</b></p>
+    <table class="tabla compacta">
+      <tr><th>Archivo</th><th></th><th>Qué aporta</th></tr>
+      <tr><td>DATOS (o DTS…)</td><td>Necesario</td><td>Longitud y subcuenca (T, A, C) de cada nodo</td></tr>
+      <tr><td>MTR</td><td>Necesario</td><td>Conexiones (o IZQ con la columna de tramos)</td></tr>
+      <tr><td>LLUVIA…</td><td>Necesario</td><td>Curvas de lluvia; se pueden subir todas las recurrencias</td></tr>
+      <tr><td>PRT</td><td>Necesario</td><td>Conductos (tipo, n, pendiente, D o B). RACIONAL.EXE los pedía en pantalla y solo quedaron en el PRT. Sin PRT el retardo es 0 y el caudal sale mayor. También se usa para verificar que el resultado coincida</td></tr>
+      <tr><td>D</td><td>Opcional</td><td>Indica qué LLUVIA usó la corrida</td></tr>
+      <tr><td>IZQ, TTL</td><td>Opcionales</td><td>Rótulos (conducto, cuenca, tramo) y nombre de la obra</td></tr>
+      <tr><td>TMP, S, *.EXE</td><td>No se usan</td><td>—</td></tr>
+    </table>
+    <p><b>Salida:</b> Excel con <b>Resultados</b> (formato MUR) e <b>Hidrogramas</b>, y PDF. Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>
 </main>
 </div>
@@ -272,8 +281,12 @@
 <dialog id="dlg-legacy">
   <form method="dialog">
     <h3>Importar obra del sistema antiguo</h3>
-    <p class="nota">Seleccioná juntos los archivos de la obra: <b>DATOS</b> (o DTS…), <b>LLUVIA…</b> (todas las recurrencias), <b>MTR</b>, y opcionalmente <b>IZQ</b>, <b>TTL</b> y <b>PRT</b> (del PRT se toman los conductos ya diseñados).</p>
+    <p class="nota">Seleccioná juntos los archivos de la carpeta de la obra (se puede seleccionar todo: lo que no se usa se ignora).</p>
     <input id="in-legacy" type="file" multiple>
+    <table class="tabla compacta lista-archivos">
+      <thead><tr><th>Archivo</th><th></th><th>Para qué</th><th>Estado</th></tr></thead>
+      <tbody id="leg-lista"></tbody>
+    </table>
     <label><input id="chk-izq" type="checkbox"> Tomar las conexiones de la columna “tramo” del IZQ</label>
     <menu><button value="cancel">Cancelar</button><button id="btn-legacy-ok" value="ok" class="primario">Importar</button></menu>
   </form>

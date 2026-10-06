@@ -65,7 +65,9 @@ class Parametros:
     duracion_lluvia: int = 240  # min (DLLV)
     modo_tv: str = MODO_TV_LV
     tv_constante: int = 3  # min, usado si modo_tv == "constante"
-    redondeo_legacy: bool = False  # reproduce el redondeo a 2 decimales del archivo TMP
+    # Cálculo idéntico a RACIONAL.EXE: precisión simple (REAL*4) y valores pasados aguas abajo
+    # redondeados a 2 decimales, como los guardaba el archivo TMP.
+    redondeo_legacy: bool = True
     t_inicio: int = 5  # min, tiempo de entrada por defecto al cargar solo Tc/A/C
 
 

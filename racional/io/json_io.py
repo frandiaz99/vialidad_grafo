@@ -143,7 +143,8 @@ def obra_desde_dict(d: dict) -> Obra:
     return obra
 
 
-def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
+def resultados_a_dict(obra: Obra, res_h: dict) -> dict:
+    from ..core.hidrograma import avisos_generales
     from ..core.red import orden_de_calculo
 
     def hid(h):
@@ -166,10 +167,5 @@ def resultados_a_dict(obra: Obra, res_h: dict, res_c: dict | None) -> dict:
             "hidraulica": hid(r.hidraulica), "avisos": r.avisos,
             "q": [round(float(x), 5) for x in r.q],
         }
-        if res_c is not None:
-            c = res_c[nid]
-            fila["clasico"] = {"q": round(c.q, 5), "tc": c.tc, "intensidad": round(c.intensidad, 3),
-                               "area": round(c.area, 4), "c_eq": round(c.c_equivalente, 4), "tv": c.tv, "origen_tv": c.origen_tv,
-                               "hidraulica": hid(c.hidraulica), "avisos": c.avisos}
         out.append(fila)
-    return {"nodos": out, "avisos_obra": list(obra.avisos), "lluvia": obra.lluvia.nombre, "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}
+    return {"nodos": out, "avisos_obra": list(obra.avisos) + avisos_generales(res_h), "lluvia": obra.lluvia.nombre, "intensidad": [round(float(x), 3) for x in obra.lluvia.valores[: obra.parametros.duracion_lluvia]]}

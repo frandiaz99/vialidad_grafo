@@ -26,7 +26,7 @@ def test_plantilla_calcular_y_exportar(cliente):
     res = cliente.post("/api/calcular", json=obra).get_json()
     assert [n["id"] for n in res["nodos"]] == [1, 2, 3, 4, 5, 6]
     assert len(res["nodos"][0]["q"]) == 240
-    assert "clasico" in res["nodos"][0]
+    assert "clasico" not in res["nodos"][0]
 
     r = cliente.post("/api/exportar/resultados", json=obra)
     assert r.status_code == 200

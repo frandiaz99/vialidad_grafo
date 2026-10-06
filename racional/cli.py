@@ -11,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .core import clasico, hidrograma
+from .core import hidrograma
 from .core.red import validar
 from .io import excel, legacy
 
@@ -37,9 +37,8 @@ def _calcular(args) -> int:
         print("La red tiene problemas:\n  " + "\n  ".join(problemas), file=sys.stderr)
         return 1
     res_h = hidrograma.calcular(obra)
-    res_c = None if args.sin_clasico else clasico.calcular(obra)
     salida = args.o or str(Path(args.obra).with_name(Path(args.obra).stem + "_resultados.xlsx"))
-    excel.escribir_resultados(obra, res_h, res_c, salida)
+    excel.escribir_resultados(obra, res_h, salida)
     if args.pdf:
         from .io.pdf import escribir_pdf
 
@@ -48,7 +47,7 @@ def _calcular(args) -> int:
         print(f"Planillas para imprimir -> {pdf}")
     avisos = [(nid, a) for nid, r in res_h.items() for a in r.avisos]
     print(f"{len(res_h)} nodos calculados -> {salida}")
-    for a in obra.avisos:
+    for a in obra.avisos + hidrograma.avisos_generales(res_h):
         print(f"  {a}")
     for nid, a in avisos:
         print(f"  nodo {nid}: {a}")
@@ -71,7 +70,6 @@ def main(argv=None) -> int:
     sp = sub.add_parser("calcular", help="calcula una obra y genera la planilla de resultados")
     sp.add_argument("obra")
     sp.add_argument("-o", help="planilla de resultados")
-    sp.add_argument("--sin-clasico", action="store_true", help="no calcular el método clásico")
     sp.add_argument("--pdf", action="store_true", help="generar también las planillas en PDF")
 
     args = p.parse_args(argv)

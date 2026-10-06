@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from racional.core import clasico, hidrograma
+from racional.core import hidrograma
 from racional.io import excel, legacy
 
 OBRA_A = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
@@ -39,9 +39,9 @@ def test_migracion_obra_a_ida_y_vuelta(tmp_path):
 
 def test_resultados(tmp_path):
     obra = excel.plantilla_ejemplo()
-    excel.escribir_resultados(obra, hidrograma.calcular(obra), clasico.calcular(obra), tmp_path / "r.xlsx")
+    excel.escribir_resultados(obra, hidrograma.calcular(obra), tmp_path / "r.xlsx")
     wb = load_workbook(tmp_path / "r.xlsx")
-    assert wb.sheetnames == ["Resultados", "Clásico", "Comparación", "Hidrogramas"]
+    assert wb.sheetnames == ["Resultados", "Hidrogramas"]
     assert wb["Hidrogramas"].max_row == 241
 
 
@@ -77,7 +77,7 @@ def test_hoja_resultados_con_formato_mur(tmp_path):
     from tests.test_libro1 import obra as obra_libro1
 
     obra = obra_libro1(1.0)
-    excel.escribir_resultados(obra, hidrograma.calcular(obra), None, tmp_path / "r.xlsx")
+    excel.escribir_resultados(obra, hidrograma.calcular(obra), tmp_path / "r.xlsx")
     ws = load_workbook(tmp_path / "r.xlsx")["Resultados"]
     encabezado = [c.value for c in ws[4]]
     assert encabezado[:17] == excel.MUR_COLUMNAS
@@ -100,8 +100,6 @@ LIBRO1 = Path(__file__).resolve().parents[1] / "Libro1.xlsx"
 @pytest.mark.skipif(not LIBRO1.exists(), reason="falta Libro1.xlsx")
 def test_abre_libro1_tal_cual():
     """Libro1.xlsx (hojas Datos, N, LLUVIA con título y MUR) se abre y reproduce su hoja Datos."""
-    from racional.core import clasico
-
     obra = excel.leer_obra(LIBRO1)
     assert len(obra.nodos) == 6
     assert obra.nodos[3].anteriores == [1, 2] and obra.nodos[6].anteriores == [4, 5]
@@ -109,9 +107,9 @@ def test_abre_libro1_tal_cual():
     assert [c.nombre for c in obra.curvas_lluvia] == ["R=2", "R=5", "R=10", "R=25", "R=50"]
     assert obra.lluvia.nombre == "R=2"
     assert obra.nodos[1].seccion.tipo == "C" and obra.nodos[1].seccion.diametro == 0.4  # de la hoja MUR
-    res = clasico.calcular(obra)
-    assert {i: r.tc for i, r in res.items()} == {1: 8, 2: 15, 3: 48, 4: 81, 5: 15, 6: 114}
-    assert [round(r.q, 2) for r in res.values()] == [0.10, 0.14, 0.12, 0.18, 0.14, 0.24]
+    res = hidrograma.calcular(obra)
+    assert res[1].tr == 33  # Vesc 0,5 m/s y L = 1000 m
+    assert (round(res[6].q_max, 3), res[6].t_q_max) == (0.275, 58)
 
 
 def test_hoja_lluvia_con_titulo_y_unidades(tmp_path):

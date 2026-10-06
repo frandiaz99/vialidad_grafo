@@ -2,12 +2,12 @@
 
 Reescritura en Python del sistema Fortran de DOS `RACIONAL.EXE` / `PLD.EXE` / `PLR.EXE`
 (carpeta `Método Racional/`). Calcula los caudales de una red de desagües por el método
-racional **por hidrogramas** (el mismo algoritmo del original) y, para comparar, por el método
-**clásico** de la planilla `Libro1.xlsx`. Después dimensiona cada conducto con Manning.
+racional **por hidrogramas** (el mismo algoritmo del original, con resultados idénticos) y
+dimensiona cada conducto con Manning.
 
 Documentación:
 - [docs/MANUAL.md](docs/MANUAL.md): cómo se usa, casos que considera, planilla Excel y relación con el sistema antiguo.
-- [docs/ANOTACIONES.md](docs/ANOTACIONES.md): análisis del sistema antiguo, los dos métodos (variable en el tiempo y de áreas fijas), variables y problemas encontrados.
+- [docs/ANOTACIONES.md](docs/ANOTACIONES.md): análisis del sistema antiguo, el método, variables y problemas encontrados.
 
 Tres formas de usarlo, todas con el mismo motor de cálculo:
 
@@ -29,8 +29,8 @@ Para generar una planilla de ejemplo: `python -m racional plantilla obra.xlsx`.
 | `Isocronas` | *(opcional)* `Nodo \| T \| A \| C`, varias filas por nodo, para subcuencas que no crecen linealmente |
 | `Lluvia` | *(opcional)* `d (min) \| R=2 \| R=5 \| …`. Si existe, reemplaza a la fórmula; la columna se elige con "Recurrencia" en la hoja `Obra` |
 
-Los resultados salen en un `.xlsx` con las hojas `Resultados` (formato de la planilla de PLR),
-`Clásico`, `Comparación` e `Hidrogramas` (Q(t) de cada nodo). Con `--pdf` también se generan las
+Los resultados salen en un `.xlsx` con las hojas `Resultados` (formato de la planilla de PLR)
+e `Hidrogramas` (Q(t) de cada nodo). Con `--pdf` también se generan las
 dos planillas para imprimir.
 
 ## Migrar obras del sistema viejo
@@ -40,10 +40,11 @@ python -m racional importar "Método Racional/Método Racional/RACIONAL" --mtr-d
 ```
 
 Lee los archivos de control `D` y `S` y, a partir de ellos, `DATOS`, `MTR`, `LLUVIAxx`, `IZQ`,
-`TTL` y `PRT`. Del `PRT` toma los conductos ya diseñados. Con `--mtr-de-izq`, las conexiones se
+`TTL` y `PRT`. **Necesarios: `DATOS`, `MTR`, `LLUVIAxx` y `PRT`.** Del `PRT` toma los conductos, que
+`RACIONAL.EXE` pedía por teclado: sin él no hay velocidad, el retardo es 0 y los caudales salen mayores. Con `--mtr-de-izq`, las conexiones se
 arman con la columna "tramo" del `IZQ` (`3-8` significa que el nodo 3 descarga en el 8). Es
 necesario en obra A, porque su `MTR` es de otra versión de la red. En la web, el mismo proceso
-está en el botón **Importar sistema viejo**.
+está en el botón **Importar sistema antiguo**, que muestra qué archivo se reconoció y cuál falta.
 
 ## Verificación
 
@@ -51,16 +52,16 @@ está en el botón **Importar sistema viejo**.
 .venv\Scripts\python -m pytest
 ```
 
-- **obra A** (99 nodos, canales trapeciales) y **obra B** (41 nodos, caños circulares):
-  reproducen los `PRT`/`TMP` del programa original en Qmáx, T(Qmáx), retardo, velocidad,
-  tirante y caudal de sumidero. Solo hay un empate numérico en obra A nodo 99 (2,6355 contra
-  2,6353), causado por la precisión simple del Fortran.
-- **Libro1.xlsx**: se reproducen la hoja `MUR` (hidrogramas) y la hoja `Datos` (método clásico).
+- **obra A** (99 nodos, canales trapeciales), **obra B** (41 nodos, caños circulares) y **MB**
+  (`b10`, 100 nodos, R = 10 años): reproducen los `PRT`/`TMP` del programa original al centésimo
+  (los 240 valores de A(t) de cada nodo, Qmáx, T(Qmáx), retardo, velocidad, tirante y sumidero).
+  Para eso se emula la precisión simple (REAL*4) del Fortran.
+- **Libro1.xlsx**: se reproduce la hoja `MUR`.
 
 ## Estructura
 
 ```
-racional/core/   lluvia.py, hidraulica.py (Manning), hidrograma.py (RCNL11/12), clasico.py, red.py, modelo.py
+racional/core/   lluvia.py, hidraulica.py (Manning), hidrograma.py (RCNL11/12), red.py, modelo.py
 racional/io/     legacy.py (archivos viejos), excel.py, json_io.py, pdf.py
 racional/web/    app.py (Flask) + templates/ + static/ (sin dependencias externas)
 racional/cli.py, racional/desktop.py (Racional.exe), racional.spec (PyInstaller)
