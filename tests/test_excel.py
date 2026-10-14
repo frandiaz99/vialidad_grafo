@@ -72,26 +72,25 @@ def test_planilla_con_conexiones_en_una_celda_e_isocronas(tmp_path):
     assert res[3].q_max >= res[1].q_max
 
 
-def test_hoja_resultados_con_formato_mur(tmp_path):
-    """La hoja Resultados sigue las columnas de la hoja MUR de Libro1 y reproduce sus valores."""
+def test_hoja_resultados_con_formato_de_planilla(tmp_path):
+    """Hoja Resultados: mismas columnas que la planilla impresa, con Tc, A propia y C, sin retardo ni nombres."""
+    from racional.io.planilla import COLUMNAS_RESULTADOS
     from tests.test_libro1 import obra as obra_libro1
 
     obra = obra_libro1(1.0)
     excel.escribir_resultados(obra, hidrograma.calcular(obra), tmp_path / "r.xlsx")
     ws = load_workbook(tmp_path / "r.xlsx")["Resultados"]
     encabezado = [c.value for c in ws[4]]
-    assert encabezado[:17] == excel.MUR_COLUMNAS
-    assert ws["K3"].value == "Secciones"
-    mur = {  # Nodo: (T, A, C, Qmáx, TQmáx, Tipo, B, V, H) de la hoja MUR
-        1: (8, 0.5, 0.6, 0.10, 8, "c", 0.4, 0.84, 0.34), 3: (7, 1.75, 0.6, 0.24, 15, "c", 0.6, 1.09, 0.43),
-        6: (20, 6.25, 0.6, 0.66, 20, "c", 0.9, 1.42, 0.62),
-    }
+    assert encabezado == [t for t, _, _ in COLUMNAS_RESULTADOS]
+    assert not any("Retardo" in t or "Nombre" in t for t in encabezado)
     filas = {r[0]: r for r in ws.iter_rows(min_row=5, values_only=True)}
-    for nodo, (t, a, c, q, tq, tipo, b, v, h) in mur.items():
-        f = filas[nodo]
-        assert (f[2], f[3], f[4]) == (t, pytest.approx(a), c)
-        assert (round(f[5], 2), f[6], f[10], f[12]) == (q, tq, tipo, b)
-        assert (round(f[15], 2), round(f[16], 2)) == (v, h)
+    # Nodo, Tramo, Tc, A, C, Qmáx, TQmáx, Long., Pend., n, Sección, Tirante, Veloc., Sumidero
+    f = filas[3]
+    assert f[2:5] == (7, pytest.approx(0.25), 0.6)  # A = área propia (la acumulada es 1,75)
+    assert round(f[5], 2) == 0.24 and f[6] == 15
+    assert (round(f[8], 1), f[9], f[10]) == (2.0, 0.013, "CIRC 1 × D=0.60")
+    celda = {c.column_letter: c for c in ws[5]}
+    assert (celda["I"].number_format, celda["J"].number_format) == ("0.0", "0.000")
 
 
 LIBRO1 = Path(__file__).resolve().parents[1] / "Libro1.xlsx"

@@ -158,6 +158,8 @@
         <label>b <input id="ll-b" type="number" step="any"></label>
         <label>c <input id="ll-c" type="number" step="any"></label>
         <p id="ll-tabla" class="nota"></p>
+        <label>Ecuación (texto para las planillas) <input id="ll-ecuacion" type="text" placeholder="I = 459.9 x d-0.424 - 25.6"></label>
+        <p class="nota">Encabeza la planilla impresa y el Excel de resultados, p. ej. <i>I = 459.9 x d-0.424 - 25.6</i>; la recurrencia (R = … años) se agrega sola. Es solo texto: el cálculo usa la curva.</p>
         <div id="graf-lluvia" class="grafico-cont chico"></div>
       </section>
       <section class="tarjeta form">
@@ -273,7 +275,7 @@
       <tr><td>IZQ, TTL</td><td>Opcionales</td><td>Rótulos (conducto, cuenca, tramo) y nombre de la obra</td></tr>
       <tr><td>TMP, S, *.EXE</td><td>No se usan</td><td>—</td></tr>
     </table>
-    <p><b>Salida:</b> Excel con <b>Resultados</b> (formato MUR) e <b>Hidrogramas</b>, y PDF. Más detalle en <code>docs/MANUAL.md</code>.</p>
+    <p><b>Salida:</b> Excel con <b>Resultados</b> (las mismas columnas que la planilla impresa: Nodo, Tramo, Tc, A, C, Qmáx, TQmáx, Long., Pend., n, Sección, Tirante, Veloc., Sumidero) e <b>Hidrogramas</b>, y PDF. El encabezado lleva la ecuación de la lluvia que se escribe en Lluvia y parámetros. Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>
 </main>
 </div>
