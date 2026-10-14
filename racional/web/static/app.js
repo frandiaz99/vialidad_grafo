@@ -305,6 +305,9 @@ function renderParametros() {
     $(id).value = esFormula ? (c[k] ?? "") : "";
     $(id).disabled = !esFormula;
   }
+  $("#ll-ecuacion").value = cur.formula || "";
+  $("#ll-ecuacion").placeholder = esFormula && c[0] !== null && c[1] !== null
+    ? `I = ${c[0]} x d${c[1]}${c[2] ? " - " + c[2] : ""}` : "Lluvia de la tabla de intensidades";
   $("#ll-tabla").textContent = !obra.lluvia.curvas.length ? "Sin curva de lluvia."
     : esFormula ? "" : `La curva ${cur.nombre} es una tabla de ${(cur.valores || []).length} valores${cur.formula ? " (" + cur.formula + ")" : ""}; a, b y c solo se editan en curvas de fórmula.`;
   graficoLluvia();
@@ -338,6 +341,14 @@ function enlazarParametros() {
   on("#p-tini", (v) => { p().t_inicio = num(v); });
   on("#p-dmin", (v) => { p().diametro_min = num(v); });
   on("#p-paso", (v) => { p().paso_comercial = num(v); });
+  // texto de la ecuación: solo se usa en las planillas, no hace falta recalcular
+  $("#ll-ecuacion").addEventListener("change", (e) => {
+    const cur = curvaSel();
+    if (!cur) return;
+    cur.formula = e.target.value.trim();
+    sucio = true;
+    guardarLocal();
+  });
   for (const [k, sel] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
     on(sel, (v) => {
       const cur = curvaSel();

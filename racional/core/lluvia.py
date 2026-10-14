@@ -11,6 +11,16 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
+def texto_formula(a: float, b: float, c: float = 0.0) -> str:
+    """Texto de la fórmula como en las planillas: "I = 343 x d-0.481 - 12"."""
+    texto = f"I = {a:g} x d{b:g}"
+    if c > 0:
+        texto += f" - {c:g}"
+    elif c < 0:
+        texto += f" + {-c:g}"
+    return texto
+
+
 @dataclass
 class CurvaIDF:
     """Intensidad de lluvia por minuto de duración.
@@ -51,7 +61,7 @@ class CurvaIDF:
         """Curva ``I = a * d^b - c`` (b negativo), p. ej. 343, -0.481, 12."""
         d = np.arange(1, duracion_max + 1, dtype=float)
         valores = a * d**b - c
-        texto = f"I = {a:g} * d^({b:g})" + (f" - {c:g}" if c else "")
+        texto = texto_formula(a, b, c)
         return cls(valores=valores, nombre=nombre, recurrencia=recurrencia, formula=texto,
                    coeficientes=(a, b, c))
 

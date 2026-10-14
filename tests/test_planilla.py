@@ -1,0 +1,84 @@
+"""Planilla de resultados común al PDF y al Excel."""
+
+from pathlib import Path
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from racional.core import hidrograma
+from racional.core.hidraulica import SeccionSpec, dimensionar
+from racional.core.lluvia import CurvaIDF
+from racional.io import excel, json_io, legacy
+from racional.io.planilla import ecuacion_lluvia, fila_resultados, seccion_texto
+from racional.io.pdf import _ecuacion_pdf, escribir_pdf
+
+MB = Path(__file__).resolve().parents[1] / "b10" / "b10"
+
+
+def test_seccion_trapecial_con_talud():
+    q = 0.2
+    h = dimensionar(q, SeccionSpec("T", 1, 0.025, pendiente=0.0076, base=0.5, talud=1.0, h1=0.5))
+    assert seccion_texto(h) == "TRAP 1 × B=0.50 t=1:1 H=0.50"
+    h = dimensionar(q, SeccionSpec("T", 2, 0.025, pendiente=0.0076, base=0.5, talud=1.5))
+    assert seccion_texto(h) == "TRAP 2 × B=0.50 t=1:1.5"
+    h = dimensionar(q, SeccionSpec("C", 1, 0.013, pendiente=0.002))
+    assert seccion_texto(h).startswith("CIRC 1 × D=")
+    assert seccion_texto(None) == "—"
+
+
+def test_ecuacion_de_la_lluvia():
+    f = CurvaIDF.desde_formula(459.9, -0.424, 25.6, nombre="R=10")
+    assert ecuacion_lluvia(f) == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+    t = CurvaIDF.desde_tabla([100.0] * 240, nombre="R=10")
+    assert ecuacion_lluvia(t) == "Lluvia de la tabla de intensidades (R = 10 años)"
+    t.formula = "I = 459.9 x d-0.424 - 25.6"
+    assert ecuacion_lluvia(t) == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+    t.formula = "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"  # no se repite la recurrencia
+    assert ecuacion_lluvia(t) == t.formula
+    assert _ecuacion_pdf("I = 459.9 x d-0.424 - 25.6") == "I = 459.9 x d<super>-0.424</super> - 25.6"
+
+
+def test_texto_de_la_ecuacion_ida_y_vuelta(tmp_path):
+    obra = excel.plantilla_ejemplo()
+    r10 = next(c for c in obra.curvas_lluvia if c.nombre == "R=10")
+    r10.formula = "I = 459.9 x d-0.424 - 25.6"
+    obra.fijar_curvas(obra.curvas_lluvia, "R=10")
+    excel.escribir_obra(obra, tmp_path / "o.xlsx")
+    leida = excel.leer_obra(tmp_path / "o.xlsx")
+    assert leida.lluvia.nombre == "R=10" and leida.lluvia.formula == "I = 459.9 x d-0.424 - 25.6"
+    d = json_io.obra_a_dict(leida)
+    assert json_io.obra_desde_dict(d).lluvia.formula == "I = 459.9 x d-0.424 - 25.6"
+
+
+def test_excel_anterior_con_texto_en_la_hoja_obra(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Obra"
+    ws.append(["Parámetro", "Valor"])
+    ws.append(["Recurrencia seleccionada (R)", "R=10"])
+    ws.append(["Fórmula de la lluvia (texto)", "I = 459.9 x d-0.424 - 25.6"])
+    ws = wb.create_sheet("Nodos")
+    ws.append(["Nodo", "Long. (m)", "Tc (min)", "A (ha)", "C", "Tipo (C/R/T)", "N° conductos", "n Manning", "Pendiente (‰)"])
+    ws.append([1, 100, 10, 1.0, 0.5, "C", 1, 0.013, 2])
+    ws = wb.create_sheet("Lluvia")
+    ws.append(["d (min)", "R=2", "R=10"])
+    for d in range(1, 241):
+        ws.append([d, 300 / d**0.5, 450 / d**0.5])
+    wb.save(tmp_path / "x.xlsx")
+    obra = excel.leer_obra(tmp_path / "x.xlsx")
+    assert ecuacion_lluvia(obra.lluvia) == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+
+
+@pytest.mark.skipif(not MB.exists(), reason="faltan los archivos de la obra MB")
+def test_planilla_mb(tmp_path):
+    obra = legacy.obra_desde_control(MB / "D")
+    obra.lluvia.formula = "I = 459.9 x d-0.424 - 25.6"
+    res = hidrograma.calcular(obra)
+    f = fila_resultados(obra.nodos[1], res[1])
+    assert (f[0], f[2], round(f[3], 2), round(f[4], 2), round(f[5], 2), f[6], f[7]) == (1, 8, 0.66, 0.6, 0.20, 8, 106)
+    assert (round(f[8], 1), round(f[9], 3), f[10]) == (7.6, 0.025, "TRAP 1 × B=0.50 t=1:1 H=0.50")
+    assert (round(f[11], 2), round(f[12], 2), round(f[13])) == (0.26, 1.02, 197)
+    excel.escribir_resultados(obra, res, tmp_path / "r.xlsx")
+    assert load_workbook(tmp_path / "r.xlsx")["Resultados"]["A2"].value == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+    escribir_pdf(obra, res, tmp_path / "r.pdf")
+    assert (tmp_path / "r.pdf").read_bytes()[:4] == b"%PDF"

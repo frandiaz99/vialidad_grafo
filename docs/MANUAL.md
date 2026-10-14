@@ -289,17 +289,28 @@ celda ("1, 2").
 
 ### Hoja `Lluvia` (opcional)
 
-`d (min) | R=2 | R=5 | …`, con duraciones 1, 2, 3… sin saltos. Si existe, reemplaza a la fórmula.
+`d (min) | R=2 | R=5 | …`, con duraciones 1, 2, 3… sin saltos. Si existe, reemplaza a la fórmula. Debajo del
+encabezado puede ir una fila `Ecuación` con el texto de la ecuación de cada columna (para las planillas). En la hoja
+`Obra`, la fila "Ecuación de la lluvia (texto para las planillas)" es el texto de la curva seleccionada.
 
 ### Planilla de resultados
 
 | Hoja | Contenido | |
 |---|---|---|
-| `Resultados` | **Formato de la hoja MUR** (planilla PLR del sistema antiguo): Nodo, Tramo, T (Tc propio), A (acumulada), C, Qmáx, TQmáx, Long., Pend. (x1000), n Manning, Secciones (Tipo, N°, B o D, H1, talud), V, H (tirante). A la derecha, columnas adicionales: conducto, cuenca, recibe de, sumidero (l/s), retardo y su origen, presión, avisos. Arriba, la lluvia y los avisos de la obra | Variable en el tiempo |
+| `Resultados` | Las **mismas columnas que la planilla impresa**: Nodo, Tramo, Tc (min), A (ha, área propia), C, Qmáx (m³/s), TQmáx (min), Long. (m), Pend. (‰, 1 decimal), n (3 decimales), Sección, Tirante (m), Veloc. (m/s), Sumidero (l/s). Arriba, el nombre de la obra, la ecuación de la lluvia y los avisos de la obra | Variable en el tiempo |
 | `Hidrogramas` | Q(t) de cada nodo para t = 1…240 e I(t) | Variable en el tiempo |
 
 El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
-`PLR.EXE`.
+`PLR.EXE`. La de resultados tiene las mismas columnas que la hoja `Resultados`.
+
+**Sección:** `CIRC 1 × D=0.50`, `RECT 1 × B=0.80 H=0.60` o `TRAP 1 × B=0.50 t=1:1 H=0.50` (cantidad de conductos,
+ancho o diámetro, talud 1:m en trapeciales y altura H1 si está cargada); "(a presión)" cuando corresponde y "—" si el
+tramo no tiene conducto.
+
+**Encabezado:** la ecuación de la lluvia usada, por ejemplo `I = 459.9 x d-0.424 - 25.6 (R = 10 años)`. Sale del texto
+cargado en **Lluvia y parámetros → Ecuación (texto para las planillas)**; si está vacío, de los coeficientes a, b, c
+(curvas de fórmula) o "Lluvia de la tabla de intensidades" (curvas de tabla). La recurrencia se agrega sola. Es solo
+texto: el cálculo usa siempre la curva.
 
 ## 5. Sistema antiguo
 
@@ -434,6 +445,6 @@ Qué es fijo y qué varía con el tiempo en la entrada:
 
 | Hoja | Pantalla | Qué muestra | ¿Fijo o en el tiempo? |
 |---|---|---|---|
-| `Resultados` | Pestaña Resultados (mismas columnas, formato MUR) | T, A acum., C, Qmáx, TQmáx, Long., pendiente, n, sección, V, tirante, retardo y su origen, sumidero, avisos | Un valor por nodo: el pico de Q(t) |
+| `Resultados` | Pestaña Resultados (la pantalla muestra además retardo, área acumulada y avisos) | Tc, A propia, C, Qmáx, TQmáx, Long., pendiente, n, sección, tirante, V, sumidero | Un valor por nodo: el pico de Q(t) |
 | `Hidrogramas` | Pestaña **Hidrograma** | Q(t) de cada nodo e I(t), para t = 1…240 min | **Varía con el tiempo**: el gráfico marca el pico (Qmáx) |
 | PDF | Menú **Archivo → Planillas para imprimir** | Planillas de datos y de resultados | — |

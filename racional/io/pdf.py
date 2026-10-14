@@ -5,14 +5,18 @@
 
 from __future__ import annotations
 
+import re
+from xml.sax.saxutils import escape
+
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from ..core.modelo import MODO_TV_CONSTANTE, Obra
+from ..core.modelo import Obra
 from ..core.red import orden_de_calculo
+from .planilla import COLUMNAS_RESULTADOS, ecuacion_lluvia, fila_resultados, texto_pdf
 
 
 def _f(v, d=2):
@@ -34,50 +38,41 @@ def _tabla(filas, anchos):
     return t
 
 
+def _ecuacion_pdf(texto: str) -> str:
+    """Escapa el texto y pone el exponente como superíndice: "d-0.424" -> d<super>-0.424</super>."""
+    texto = escape(texto)
+    return re.sub(r"\bd\s*\^?\s*(\()?\s*([-−]\s*\d+(?:[.,]\d+)?)(?(1)\s*\))", r"d<super>\2</super>", texto)
+
+
 def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
     est = getSampleStyleSheet()
     doc = SimpleDocTemplate(str(path) if not hasattr(path, "write") else path, pagesize=landscape(A4),
                             leftMargin=10 * mm, rightMargin=10 * mm, topMargin=10 * mm, bottomMargin=10 * mm,
                             title=f"Método Racional - {obra.nombre}")
-    par = obra.parametros
-    tv = f"constante = {par.tv_constante} min" if par.modo_tv == MODO_TV_CONSTANTE else "L / V"
     cab = [
-        Paragraph(f"<b>OBRA:</b> {obra.nombre}", est["Title"]),
+        Paragraph(f"<b>OBRA:</b> {escape(obra.nombre)}", est["Title"]),
         Paragraph("DESAGÜES PLUVIALES - MÉTODO RACIONAL", est["Heading3"]),
-        Paragraph(f"Lluvia {obra.lluvia.nombre}{': ' + obra.lluvia.formula if obra.lluvia.formula else ''}. &nbsp; Tiempo de viaje: {tv}. "
-                  f"&nbsp; Duración máxima analizada: {par.duracion_lluvia} min.", est["Normal"]),
+        Paragraph(_ecuacion_pdf(ecuacion_lluvia(obra.lluvia)), est["Normal"]),
         Spacer(1, 4 * mm),
     ]
     orden = orden_de_calculo(obra)
 
     # 1ª planilla: datos
-    filas = [["Nodo", "Nombre del\nconducto", "Nombre de\nla cuenca", "Tramo", "Recibe de", "Long. (m)", "Isócronas  T(min) / A(ha) / C"]]
+    filas = [["Nodo", "Tramo", "Recibe de", "Long. (m)", "Isócronas  T(min) / A(ha) / C"]]
     for nid in orden:
         n = obra.nodos[nid]
         iso = "   ".join(f"{p.t} / {p.area:.2f} / {p.c:.2f}" for p in n.isocronas)
-        filas.append([nid, n.conducto, n.cuenca, n.tramo, ", ".join(map(str, n.anteriores)), _f(n.longitud), iso])
+        filas.append([nid, n.tramo, ", ".join(map(str, n.anteriores)), _f(n.longitud), iso])
     historia = cab + [Paragraph("Planilla de datos", est["Heading4"]),
-                      _tabla(filas, [14 * mm, 30 * mm, 18 * mm, 20 * mm, 24 * mm, 18 * mm, 150 * mm]),
+                      _tabla(filas, [16 * mm, 24 * mm, 30 * mm, 20 * mm, 160 * mm]),
                       PageBreak()] + cab
 
-    # 2ª planilla: resultados
-    filas = [["Nodo", "Nombre del\nconducto", "Nombre de\nla cuenca", "Tramo", "Qmáx\nm³/s", "T Qmáx\nmin", "Long.\nm", "Pend.\n‰", "n",
-              "Sección", "Tirante\nm", "Veloc.\nm/s", "Sumidero\nl/s", "Retardo\nmin"]]
+    # 2ª planilla: resultados (mismas columnas que la hoja Resultados del Excel)
+    filas = [[t.replace(" (", "\n(") for t, _, _ in COLUMNAS_RESULTADOS]]
     for nid in orden:
-        n, r = obra.nodos[nid], res_h[nid]
-        h = r.hidraulica
-        if h is None:
-            sec = "—"
-        elif h.tipo == "C":
-            sec = f"CIRC {h.nc} × D={h.diametro:.2f}" + (" (a presión)" if h.presion else "")
-        elif h.tipo == "R":
-            sec = f"RECT {h.nc} × B={h.base:.2f}" + (f" H={h.h1:.2f}" if h.h1 else "") + (" (a presión)" if h.presion else "")
-        else:
-            sec = f"TRAP {h.nc} × B={h.base:.2f} m={h.talud:.2f}" + (f" H={h.h1:.2f}" if h.h1 else "")
-        filas.append([nid, n.conducto, n.cuenca, n.tramo, _f(r.q_max), r.t_q_max, _f(n.longitud),
-                      _f(h.pendiente * 1000, 3) if h else "", _f(h.n, 4) if h else "", sec,
-                      _f(h.tirante) if h else "", _f(h.velocidad) if h else "", _f(r.q_sumidero, 0), r.tr])
+        valores = fila_resultados(obra.nodos[nid], res_h[nid])
+        filas.append([texto_pdf(v, d) for v, (_, _, d) in zip(valores, COLUMNAS_RESULTADOS)])
     historia += [Paragraph("Planilla de resultados", est["Heading4"]),
-                 _tabla(filas, [12 * mm, 28 * mm, 16 * mm, 18 * mm, 16 * mm, 15 * mm, 16 * mm, 15 * mm, 14 * mm,
-                                52 * mm, 16 * mm, 16 * mm, 18 * mm, 16 * mm])]
+                 _tabla(filas, [12 * mm, 18 * mm, 13 * mm, 14 * mm, 12 * mm, 17 * mm, 15 * mm, 16 * mm, 15 * mm,
+                                14 * mm, 56 * mm, 16 * mm, 16 * mm, 18 * mm])]
     doc.build(historia)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.hidraulica import SeccionSpec
-from ..core.lluvia import CurvaIDF
+from ..core.lluvia import CurvaIDF, texto_formula
 from ..core.modelo import Isocrona, Nodo, Obra, Parametros
 
 
@@ -27,7 +27,9 @@ def obra_a_dict(obra: Obra) -> dict:
         "lluvia": None if ll is None else {
             "seleccion": ll.nombre,
             "curvas": [
-                {"nombre": c.nombre, "formula": c.formula,
+                # texto de la ecuación solo si lo escribió el usuario (el automático se recalcula con a, b, c)
+                {"nombre": c.nombre,
+                 "formula": "" if c.coeficientes and c.formula == texto_formula(*c.coeficientes) else c.formula,
                  "coeficientes": list(c.coeficientes) if c.coeficientes else None,
                  "valores": [] if c.coeficientes else [round(float(x), 5) for x in c.valores]}
                 for c in (obra.curvas_lluvia or [ll])
@@ -92,8 +94,10 @@ def obra_desde_dict(d: dict) -> Obra:
         coef = c.get("coeficientes")
         if coef and all(x not in (None, "") for x in coef[:2]):
             a, b, cc = (_f(x, 0.0) for x in (list(coef) + [0])[:3])
-            curvas.append(CurvaIDF.desde_formula(a, b, cc, duracion_max=par.duracion_lluvia,
-                                                 nombre=c.get("nombre") or "Fórmula"))
+            curva = CurvaIDF.desde_formula(a, b, cc, duracion_max=par.duracion_lluvia, nombre=c.get("nombre") or "Fórmula")
+            if (c.get("formula") or "").strip():  # texto escrito por el usuario para las planillas
+                curva.formula = c["formula"].strip()
+            curvas.append(curva)
         elif c.get("valores"):
             curvas.append(CurvaIDF.desde_tabla(np.array(c["valores"], dtype=float), nombre=c.get("nombre") or "",
                                                formula=c.get("formula", "")))

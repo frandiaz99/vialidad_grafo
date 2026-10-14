@@ -84,7 +84,9 @@ def test_hojas_de_salida_con_nombres_completos(tmp_path):
     obra = excel.plantilla_ejemplo()
     excel.escribir_resultados(obra, hidrograma.calcular(obra), tmp_path / "r.xlsx")
     wb = load_workbook(tmp_path / "r.xlsx")
+    from racional.io.planilla import COLUMNAS_RESULTADOS
+
     res = [c.value for c in wb["Resultados"][4]]
-    assert res[:17] == excel.MUR_COLUMNAS and "Área propia (Ai) [ha]" in res
-    assert "R=2" in wb["Resultados"]["I1"].value
+    assert res == [t for t, _, _ in COLUMNAS_RESULTADOS]
+    assert wb["Resultados"]["A2"].value == "I = 343 x d-0.481 - 12 (R = 2 años)"
     assert wb.sheetnames == ["Resultados", "Hidrogramas"]

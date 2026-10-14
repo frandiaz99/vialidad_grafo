@@ -88,6 +88,9 @@ PARAMETROS_OBRA = [
 ]
 
 
+TITULO_ECUACION = "Ecuación de la lluvia (texto para las planillas)"
+
+
 def _num(v, defecto=None):
     if v is None or (isinstance(v, str) and not v.strip()):
         return defecto
@@ -157,6 +160,9 @@ def leer_obra(path) -> Obra:
         raise ErrorPlanilla(f"No hay una curva de lluvia para la recurrencia {seleccion!r}. "
                             f"Disponibles: {', '.join(c.nombre for c in curvas)}")
     obra.fijar_curvas(curvas, seleccion)
+    texto = _texto_ecuacion_obra(ws)
+    if texto and obra.lluvia is not None and (obra.lluvia.coeficientes or not obra.lluvia.formula):
+        obra.lluvia.formula = texto
     if not seleccion and len(curvas) > 1:
         avisos.append(f"Obra: 'Recurrencia seleccionada (R)' vacía, se usó {obra.lluvia.nombre}")
 
@@ -285,6 +291,17 @@ def _leer_isocronas(wb, obra: Obra):
         obra.nodos[nid].isocronas = sorted(iso, key=lambda x: x.t)
 
 
+def _texto_ecuacion_obra(ws) -> str:
+    """Texto de la ecuación de la hoja Obra (también la fila "Fórmula de la lluvia (texto)" de planillas anteriores)."""
+    if ws is None:
+        return ""
+    nombres = {_norm(TITULO_ECUACION), _norm("Fórmula de la lluvia (texto)")}
+    for fila in ws.iter_rows(values_only=True):
+        if fila and _norm(fila[0]) in nombres and len(fila) > 1 and isinstance(fila[1], str):
+            return fila[1].strip()
+    return ""
+
+
 def _leer_lluvia(wb, p, dllv, cargados) -> list[CurvaIDF]:
     """Todas las curvas: una por columna de la hoja Lluvia, más la fórmula de la hoja Obra
     (si se cargó, o si no hay hoja Lluvia)."""
@@ -316,6 +333,8 @@ def _curvas_de_tabla(ws) -> list[CurvaIDF]:
     cab = next((filas[i] for i in range(inicio - 1, -1, -1)
                 if filas[i] and _norm(filas[i][0]).startswith("d")), filas[inicio - 1] if inicio else [])
     datos = [f for f in filas[inicio:] if f and isinstance(f[0], (int, float))]
+    # fila opcional "Ecuación" entre el encabezado y los datos: texto de la ecuación de cada columna
+    ecuacion = next((f for f in filas[:inicio] if f and _norm(f[0]).startswith(("ecuacion", "formula"))), [])
     curvas = []
     for k in range(1, len(cab)):
         if cab[k] in (None, "") or not any(k < len(f) and isinstance(f[k], (int, float)) for f in datos):
@@ -324,7 +343,8 @@ def _curvas_de_tabla(ws) -> list[CurvaIDF]:
         if not (serie and serie[0][0] == 1 and all(b[0] - a[0] == 1 for a, b in zip(serie, serie[1:]))):
             raise ErrorPlanilla(f"Hoja 'Lluvia', columna {cab[k]!r}: las duraciones deben ser 1, 2, 3, ... "
                                 "minutos sin saltos")
-        curvas.append(CurvaIDF.desde_tabla([i for _, i in serie], nombre=str(cab[k]).strip()))
+        texto = ecuacion[k] if k < len(ecuacion) and isinstance(ecuacion[k], str) else ""
+        curvas.append(CurvaIDF.desde_tabla([i for _, i in serie], nombre=str(cab[k]).strip(), formula=texto.strip()))
     return curvas
 
 
@@ -484,7 +504,7 @@ def escribir_obra(obra: Obra, path) -> None:
     for clave, titulo, _ in PARAMETROS_OBRA:
         ws.append([titulo, valores.get(clave)])
     ws.append([])
-    ws.append(["Fórmula de la lluvia (texto)", obra.lluvia.formula if obra.lluvia else ""])
+    ws.append([TITULO_ECUACION, obra.lluvia.formula if obra.lluvia else ""])
     ws.append([])
     gris = Font(color="808080", italic=True)
     ws.append(["Constantes del cálculo (solo informativas: no se leen, no modificar)"])
@@ -532,59 +552,40 @@ def escribir_obra(obra: Obra, path) -> None:
     if tablas:
         ws = wb.create_sheet("Lluvia")
         _encabezado(ws, ["d (min)"] + [c.nombre or "I (mm/h)" for c in tablas])
+        if any(c.formula for c in tablas):
+            ws.append(["Ecuación"] + [c.formula or None for c in tablas])
         for d in range(1, max(c.duracion_max for c in tablas) + 1):
             ws.append([d] + [round(float(c.valores[d - 1]), 4) if d <= c.duracion_max else None for c in tablas])
     wb.save(path)
 
 
-# Columnas de la hoja MUR de Libro1.xlsx (T = Tc propio, A = área acumulada, B = base o diámetro,
-# H(m) = altura del conducto H1, H m = tirante)
-MUR_COLUMNAS = ["Nodo", "Tramo", "T  min", "A   ha", "C", "Qmáx.  m³/s", "TQmáx.  min", "Long.  m", "Pend. (x1000)",
-                "n Manning", "Tipo", "N°", "B(m)", "H(m)", "talud", "V m/s", "H   m"]
-
-
 def escribir_resultados(obra: Obra, res_h: dict, path) -> None:
+    """Hoja Resultados con las mismas columnas que la planilla impresa (planilla.COLUMNAS_RESULTADOS)
+    y hoja Hidrogramas con Q(t) de cada nodo."""
     from ..core.hidrograma import avisos_generales
     from ..core.red import orden_de_calculo
+    from .planilla import COLUMNAS_RESULTADOS, ecuacion_lluvia, fila_resultados
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Resultados"
-    # Formato de la hoja MUR de Libro1 (el de la planilla PLR del sistema antiguo), columnas A..Q;
-    # a la derecha, columnas adicionales del sistema nuevo.
-    par = obra.parametros
     ws["A1"] = f"RESULTADOS - {obra.nombre}"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["I1"] = f"Lluvia {obra.lluvia.nombre}" + (f": {obra.lluvia.formula}" if obra.lluvia.formula else "")
-    ws["A2"] = ("Método racional variable en el tiempo (el de RACIONAL.EXE).  Tiempo de viaje: " + par.modo_tv
-                + (f" = {par.tv_constante} min" if par.modo_tv == MODO_TV_CONSTANTE else ""))
+    ws["A2"] = ecuacion_lluvia(obra.lluvia)
     avisos = obra.avisos + avisos_generales(res_h)
     if avisos:
-        ws["I2"] = "Avisos: " + "; ".join(avisos)
-        ws["I2"].font = Font(color="B3261E")
-    titulos = MUR_COLUMNAS + ["Área propia (Ai) [ha]", "Nombre del conducto", "Nombre de la cuenca", "Recibe de", "Q sumidero (l/s)",
-                              "Retardo (min)", "Origen del retardo", "A presión", "Avisos"]
-    _encabezado(ws, titulos, fila=4)
-    for texto, desde, hasta in (("Secciones", 11, 15), ("Adicionales (sistema nuevo)", 18, len(titulos))):
-        ws.merge_cells(start_row=3, start_column=desde, end_row=3, end_column=hasta)
-        c = ws.cell(row=3, column=desde, value=texto)
-        c.font, c.fill, c.alignment = _TITULO, _RELLENO, Alignment(horizontal="center")
+        ws["L2"] = "Avisos: " + "; ".join(avisos)
+        ws["L2"].font = Font(color="B3261E")
+    _encabezado(ws, [t for t, _, _ in COLUMNAS_RESULTADOS], fila=4)
     orden = orden_de_calculo(obra)
     for nid in orden:
-        nodo, r = obra.nodos[nid], res_h[nid]
-        h = r.hidraulica
-        ws.append([
-            nid, nodo.tramo, nodo.tc_propio or None, round(r.area_acumulada, 4), nodo.c_propio or None,
-            round(r.q_max, 4), r.t_q_max, nodo.longitud,
-            round(h.pendiente * 1000, 4) if h else None, h.n if h else None,
-            h.tipo.lower() if h else None, h.nc if h else None, round(h.dimension, 3) if h else None,
-            h.h1 if h else None, round(h.talud, 3) if h and h.tipo == "T" else None,
-            round(h.velocidad, 3) if h else None, round(h.tirante, 3) if h else None,
-            round(nodo.area_propia, 4), nodo.conducto, nodo.cuenca, ", ".join(map(str, nodo.anteriores)),
-            round(r.q_sumidero, 2), r.tr, r.origen_tv, ("SÍ" if h.presion else "") if h else None,
-            "; ".join(r.avisos),
-        ])
-    ws.column_dimensions[get_column_letter(len(titulos))].width = 50
+        valores = fila_resultados(obra.nodos[nid], res_h[nid])
+        # mismo redondeo que la planilla impresa
+        ws.append([round(v, d) if d is not None and isinstance(v, (int, float)) else v
+                   for v, (_, _, d) in zip(valores, COLUMNAS_RESULTADOS)])
+        for col, (_, formato, _) in enumerate(COLUMNAS_RESULTADOS, start=1):
+            ws.cell(row=ws.max_row, column=col).number_format = formato
+    ws.column_dimensions[get_column_letter(11)].width = 34  # Sección
 
     ws = wb.create_sheet("Hidrogramas")
     _encabezado(ws, ["t (min)", "I (mm/h)"] + [f"Q nodo {nid} (m³/s)" for nid in orden])
