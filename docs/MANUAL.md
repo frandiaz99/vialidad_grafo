@@ -262,7 +262,7 @@ Debajo de los parámetros hay un bloque gris **"Constantes del cálculo"** que e
 | Columna | Fija / calculada | Descripción |
 |---|---|---|
 | Nodo | Fija | Número del nodo |
-| Nombre del conducto, Nombre de la cuenca, Tramo | Opcional | Rótulos para las planillas (como el `IZQ` del sistema antiguo); no intervienen en el cálculo. También se aceptan los encabezados "Conducto" y "Cuenca" |
+| Nombre del conducto, Nombre de la cuenca, Tramo | Opcional | Rótulos para las planillas (como el `IZQ` del sistema antiguo); no intervienen en el cálculo. Si el Tramo queda vacío, las planillas lo arman con la red: "3-10" si el 3 descarga en el 10 (la salida queda vacía). También se aceptan los encabezados "Conducto" y "Cuenca" |
 | Long. (m) | Fija | Largo del tramo que sale del nodo |
 | T inicio (min) | Fija | Cuándo empieza a aportar la subcuenca (vacío = tiempo de entrada por defecto) |
 | Tc (min) | Fija | Cuándo aporta completa |

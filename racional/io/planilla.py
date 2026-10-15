@@ -45,11 +45,19 @@ def seccion_texto(h) -> str:
     return f"TRAP {h.nc} × B={h.base:.2f} t={_talud(h.talud)}{alto}"
 
 
-def fila_resultados(nodo, r) -> list:
-    """Valores de una fila (números sin redondear; el formato lo pone cada salida)."""
+def tramo_texto(nodo, abajo: dict[int, int]) -> str:
+    """El rótulo cargado; si no hay, se arma con la red: "3-10" (el 3 descarga en el 10). La salida queda vacía."""
+    if nodo.tramo:
+        return nodo.tramo
+    return f"{nodo.id}-{abajo[nodo.id]}" if nodo.id in abajo else ""
+
+
+def fila_resultados(nodo, r, abajo: dict[int, int] | None = None) -> list:
+    """Valores de una fila (números sin redondear; el formato lo pone cada salida).
+    ``abajo``: nodo -> nodo al que descarga (red.aguas_abajo), para el tramo cuando no está cargado."""
     h = r.hidraulica
     return [
-        nodo.id, nodo.tramo or "", nodo.tc_propio or None, nodo.area_propia, nodo.c_propio or None,
+        nodo.id, tramo_texto(nodo, abajo or {}), nodo.tc_propio or None, nodo.area_propia, nodo.c_propio or None,
         r.q_max, r.t_q_max, nodo.longitud,
         h.pendiente * 1000 if h else None, h.n if h else None, seccion_texto(h),
         h.tirante if h else None, h.velocidad if h else None, r.q_sumidero,

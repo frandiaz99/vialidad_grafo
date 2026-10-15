@@ -171,9 +171,16 @@ function inputNum(valor, onchange, cls = "", placeholder = null) {
     title: placeholder !== null ? `Si queda vacío se usa ${placeholder} (con aviso)` : null,
     onchange: (e) => onchange(num(e.target.value)) });
 }
-function inputTxt(valor, onchange, cls = "txt") {
-  return el("input", { type: "text", value: valor ?? "", class: cls, onchange: (e) => onchange(e.target.value) });
+function inputTxt(valor, onchange, cls = "txt", placeholder = "") {
+  return el("input", { type: "text", value: valor ?? "", class: cls, placeholder, onchange: (e) => onchange(e.target.value) });
 }
+
+/** Rótulo del tramo: el cargado o, si no hay, el que sale de la red ("3-10": el 3 descarga en el 10). */
+function tramoAuto(id) {
+  const abajo = obra.nodos.find((k) => k.anteriores.includes(id));
+  return abajo ? `${id}-${abajo.id}` : "";
+}
+function tramoDe(n) { return n.tramo || tramoAuto(n.id); }
 
 function filaNodo(n, idx) {
   const s = n.seccion;
@@ -244,7 +251,7 @@ function filaNodo(n, idx) {
   // rótulos: solo se muestran en las planillas, no intervienen en el cálculo
   td(inputTxt(n.conducto, (v) => { n.conducto = v; sucio = true; guardarLocal(); }));
   td(inputTxt(n.cuenca, (v) => { n.cuenca = v; sucio = true; guardarLocal(); }, "corto"));
-  td(inputTxt(n.tramo, (v) => { n.tramo = v; sucio = true; guardarLocal(); }, "corto"));
+  td(inputTxt(n.tramo, (v) => { n.tramo = v; sucio = true; guardarLocal(); }, "corto", tramoAuto(n.id)));
 
   td(
     el("button", { title: "Editar isócronas (T:A:C)", onclick: () => {
@@ -602,7 +609,7 @@ function renderResultados() {
   const thead = $("#tabla-res thead"), tb = $("#tabla-res tbody");
   $("#res-vacio").hidden = !!resultados;
   if (!resultados || !obra) { thead.replaceChildren(); tb.replaceChildren(); return; }
-  const tramo = Object.fromEntries(obra.nodos.map((n) => [n.id, n.tramo]));
+  const tramo = Object.fromEntries(obra.nodos.map((n) => [n.id, tramoDe(n)]));
   const vis = new Set(visibles());
   const filas = resultados.nodos.filter((r) => vis.has(r.id));
   const tdn = (v) => el("td", { class: "num" }, v ?? "");
@@ -741,7 +748,7 @@ function renderRed() {
     g.append(svgEl("circle", { cx: X(n.id), cy: Y(n.id), r: R, class: "disco", style: k !== null ? `fill: ${RAMPA[k]}` : "" }));
     g.append(svgEl("text", { x: X(n.id), y: Y(n.id) + 4, "text-anchor": "middle", class: `etiq${k !== null && k >= 3 ? " clara" : ""}` }, n.id));
     const lineas = () => {
-      const l = [`Nodo ${n.id}${n.tramo ? " — tramo " + n.tramo : ""}`,
+      const l = [`Nodo ${n.id}${tramoDe(n) ? " — tramo " + tramoDe(n) : ""}`,
         n.anteriores.length ? `Recibe de ${n.anteriores.join(", ")}` : "Cabecera (no recibe de otros)"];
       if (r) {
         l.push(`Caudal máximo (Qmáx) ${fmt(r.q_max, 3)} m³/s en ${r.t_q_max} min · Área acumulada (Af) ${fmt(r.area, 2)} ha`);
@@ -814,7 +821,7 @@ function renderNodo() {
     ficha.replaceChildren(el("p", { class: "vacio" }, "Hacé clic en un nodo del diagrama o en una fila de la tabla."));
     return;
   }
-  $("#nodo-titulo").textContent = `Nodo ${n.id}${n.tramo ? " · tramo " + n.tramo : ""}`;
+  $("#nodo-titulo").textContent = `Nodo ${n.id}${tramoDe(n) ? " · tramo " + tramoDe(n) : ""}`;
   const r = resultados?.nodos.find((k) => k.id === n.id);
   const partes = [];
   if (errorCalculo) partes.push(el("p", { class: "avisos" }, `No se pudo calcular: ${errorCalculo}`));
