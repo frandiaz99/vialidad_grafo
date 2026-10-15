@@ -879,8 +879,26 @@ const ARCHIVOS_LEGACY = [
   { nombre: "IZQ", patron: /^IZQ/i, uso: "Rótulos: nombre del conducto, nombre de la cuenca y tramo", necesario: false },
   { nombre: "TTL", patron: /^TTL/i, uso: "Nombre de la obra", necesario: false },
 ];
+// Archivos agregados al diálogo (elegidos o arrastrados, en una o varias veces). Clave: nombre en mayúsculas,
+// así el mismo archivo agregado dos veces no se duplica.
+const archivosLegacy = new Map();
+function agregarArchivosLegacy(files) {
+  for (const f of files) archivosLegacy.set(f.name.toUpperCase(), f);
+  renderListaLegacy();
+}
+function usoArchivoLegacy(nombre) {
+  return ARCHIVOS_LEGACY.find((a) => a.patron.test(nombre));
+}
 function renderListaLegacy() {
-  const nombres = [...$("#in-legacy").files].map((f) => f.name);
+  const nombres = [...archivosLegacy.values()].map((f) => f.name);
+  $("#leg-agregados").replaceChildren(...[...archivosLegacy.entries()].map(([clave, f]) => {
+    const uso = usoArchivoLegacy(f.name);
+    return el("li", { class: uso ? "" : "no-usa" },
+      el("span", {}, f.name), uso ? "" : el("span", { class: "nota" }, "no se usa"),
+      el("button", { type: "button", title: `Quitar ${f.name}`, onclick: () => { archivosLegacy.delete(clave); renderListaLegacy(); } }, "✕"));
+  }));
+  $("#btn-leg-limpiar").hidden = !archivosLegacy.size;
+  $("#btn-legacy-ok").disabled = !archivosLegacy.size;
   const usaIzq = $("#chk-izq").checked;
   $("#leg-lista").replaceChildren(...ARCHIVOS_LEGACY.map((a) => {
     const hallados = nombres.filter((n) => a.patron.test(n));
@@ -962,21 +980,37 @@ function iniciar() {
     e.target.value = "";
   });
   $("#op-legacy").addEventListener("click", () => { renderListaLegacy(); $("#dlg-legacy").showModal(); });
-  $("#in-legacy").addEventListener("change", renderListaLegacy);
+  // elegir: cada selección se suma a lo ya agregado; se vacía el input para poder elegir otro (o el mismo) después
+  $("#in-legacy").addEventListener("change", (e) => { agregarArchivosLegacy(e.target.files); e.target.value = ""; });
+  $("#btn-leg-elegir").addEventListener("click", () => $("#in-legacy").click());
+  $("#btn-leg-limpiar").addEventListener("click", () => { archivosLegacy.clear(); renderListaLegacy(); });
+  // arrastrar: sobre el recuadro se agregan; en el resto de la ventana se ignoran (si no, la ventana abriría el archivo)
+  const zona = $("#leg-zona");
+  zona.addEventListener("click", (e) => { if (!e.target.closest("button")) $("#in-legacy").click(); });
+  zona.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#in-legacy").click(); } });
+  for (const ev of ["dragenter", "dragover"]) zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add("encima"); });
+  zona.addEventListener("dragleave", (e) => { if (!zona.contains(e.relatedTarget)) zona.classList.remove("encima"); });
+  zona.addEventListener("drop", (e) => {
+    e.preventDefault();
+    zona.classList.remove("encima");
+    if (e.dataTransfer?.files?.length) agregarArchivosLegacy(e.dataTransfer.files);
+  });
+  for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => { if (!zona.contains(e.target)) e.preventDefault(); });
   $("#chk-izq").addEventListener("change", renderListaLegacy);
   $("#dlg-legacy").addEventListener("close", async () => {
     if ($("#dlg-legacy").returnValue !== "ok") return;
-    const files = $("#in-legacy").files;
+    const files = [...archivosLegacy.values()];
     if (!files.length) return;
     const fd = new FormData();
     for (const f of files) fd.append("archivos", f);
     fd.append("mtr_de_izq", $("#chk-izq").checked ? "1" : "0");
     try {
       const o = await (await api("/api/importar-legacy", { method: "POST", body: fd })).json();
+      archivosLegacy.clear();  // si da error, quedan para agregar el que falta y reintentar
+      renderListaLegacy();
       cargar(o, `Obra importada (${files.length} archivos, lluvia ${o.lluvia?.seleccion ?? ""}).` + (o.verificacion ? "\n" + o.verificacion : ""));
     }
     catch (err) { mensaje(err.message, true); }
-    $("#in-legacy").value = "";
   });
   let espera = null;
   window.addEventListener("resize", () => {

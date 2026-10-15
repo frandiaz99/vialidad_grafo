@@ -47,7 +47,7 @@ Luego abrir http://localhost:5000. Para publicarla en un servidor interno se pue
 | Opción | Qué hace |
 |---|---|
 | Abrir Excel | Carga una planilla de obra (ver punto 4) |
-| Importar sistema antiguo | Carga los archivos de texto del sistema antiguo. Necesarios: `DATOS`, `MTR`, `LLUVIA…` y `PRT` (ver punto 5.2). El diálogo muestra qué archivo se reconoció y cuál falta |
+| Importar sistema antiguo | Carga los archivos de texto del sistema antiguo. Necesarios: `DATOS`, `MTR`, `LLUVIA…` y `PRT` (ver punto 5.2). Se eligen o se arrastran, de a uno o todos juntos. El diálogo muestra qué archivo se reconoció y cuál falta |
 | Obra nueva vacía | Empieza sin nodos, con los parámetros por defecto. Con **Archivo → Guardar Excel de la obra** se obtiene una planilla vacía con el formato correcto |
 | Continuar | Aparece si hay una obra de la sesión anterior en este equipo |
 
@@ -332,8 +332,11 @@ texto: el cálculo usa siempre la curva.
 
 ### 5.2 Importar obras del sistema antiguo
 
-Desde la web ("Importar sistema antiguo", seleccionando los archivos juntos; se puede seleccionar la
-carpeta entera: lo que no se usa se ignora) o con `python -m racional importar`.
+Desde la web ("Importar sistema antiguo") o con `python -m racional importar`. En el diálogo los archivos se
+agregan con **Elegir archivos** o **arrastrándolos** al recuadro, de a uno o todos juntos y en una o varias veces
+(se puede agregar la carpeta entera: lo que no se usa se marca "no se usa" y se ignora). Agregar de nuevo un archivo
+con el mismo nombre lo reemplaza; cada uno se puede quitar con ✕. Si la importación da error (por ejemplo, falta un
+archivo), lo agregado queda para sumar el que falta y volver a importar.
 
 | Archivo | ¿Necesario? | Qué se toma |
 |---|---|---|
