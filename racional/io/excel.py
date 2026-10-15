@@ -563,7 +563,7 @@ def escribir_resultados(obra: Obra, res_h: dict, path) -> None:
     """Hoja Resultados con las mismas columnas que la planilla impresa (planilla.COLUMNAS_RESULTADOS)
     y hoja Hidrogramas con Q(t) de cada nodo."""
     from ..core.hidrograma import avisos_generales
-    from ..core.red import orden_de_calculo
+    from ..core.red import aguas_abajo, orden_de_calculo
     from .planilla import COLUMNAS_RESULTADOS, ecuacion_lluvia, fila_resultados
 
     wb = Workbook()
@@ -578,8 +578,9 @@ def escribir_resultados(obra: Obra, res_h: dict, path) -> None:
         ws["L2"].font = Font(color="B3261E")
     _encabezado(ws, [t for t, _, _ in COLUMNAS_RESULTADOS], fila=4)
     orden = orden_de_calculo(obra)
+    abajo = aguas_abajo(obra)
     for nid in orden:
-        valores = fila_resultados(obra.nodos[nid], res_h[nid])
+        valores = fila_resultados(obra.nodos[nid], res_h[nid], abajo)
         # mismo redondeo que la planilla impresa
         ws.append([round(v, d) if d is not None and isinstance(v, (int, float)) else v
                    for v, (_, _, d) in zip(valores, COLUMNAS_RESULTADOS)])

@@ -15,8 +15,8 @@ from reportlab.lib.units import mm
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from ..core.modelo import Obra
-from ..core.red import orden_de_calculo
-from .planilla import COLUMNAS_RESULTADOS, ecuacion_lluvia, fila_resultados, texto_pdf
+from ..core.red import aguas_abajo, orden_de_calculo
+from .planilla import COLUMNAS_RESULTADOS, ecuacion_lluvia, fila_resultados, texto_pdf, tramo_texto
 
 
 def _f(v, d=2):
@@ -56,13 +56,14 @@ def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
         Spacer(1, 4 * mm),
     ]
     orden = orden_de_calculo(obra)
+    abajo = aguas_abajo(obra)
 
     # 1ª planilla: datos
     filas = [["Nodo", "Tramo", "Recibe de", "Long. (m)", "Isócronas  T(min) / A(ha) / C"]]
     for nid in orden:
         n = obra.nodos[nid]
         iso = "   ".join(f"{p.t} / {p.area:.2f} / {p.c:.2f}" for p in n.isocronas)
-        filas.append([nid, n.tramo, ", ".join(map(str, n.anteriores)), _f(n.longitud), iso])
+        filas.append([nid, tramo_texto(n, abajo), ", ".join(map(str, n.anteriores)), _f(n.longitud), iso])
     historia = cab + [Paragraph("Planilla de datos", est["Heading4"]),
                       _tabla(filas, [16 * mm, 24 * mm, 30 * mm, 20 * mm, 160 * mm]),
                       PageBreak()] + cab
@@ -70,7 +71,7 @@ def escribir_pdf(obra: Obra, res_h: dict, path) -> None:
     # 2ª planilla: resultados (mismas columnas que la hoja Resultados del Excel)
     filas = [[t.replace(" (", "\n(") for t, _, _ in COLUMNAS_RESULTADOS]]
     for nid in orden:
-        valores = fila_resultados(obra.nodos[nid], res_h[nid])
+        valores = fila_resultados(obra.nodos[nid], res_h[nid], abajo)
         filas.append([texto_pdf(v, d) for v, (_, _, d) in zip(valores, COLUMNAS_RESULTADOS)])
     historia += [Paragraph("Planilla de resultados", est["Heading4"]),
                  _tabla(filas, [12 * mm, 18 * mm, 13 * mm, 14 * mm, 12 * mm, 17 * mm, 15 * mm, 16 * mm, 15 * mm,

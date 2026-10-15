@@ -74,6 +74,10 @@ def test_planilla_mb(tmp_path):
     obra = legacy.obra_desde_control(MB / "D")
     obra.lluvia.formula = "I = 459.9 x d-0.424 - 25.6"
     res = hidrograma.calcular(obra)
+    from racional.core.red import aguas_abajo
+
+    abajo = aguas_abajo(obra)  # MB no tiene IZQ: el tramo sale de la red, como en la planilla vieja
+    assert [fila_resultados(obra.nodos[i], res[i], abajo)[1] for i in (1, 3, 99, 100)] == ["1-3", "3-10", "99-100", ""]
     f = fila_resultados(obra.nodos[1], res[1])
     assert (f[0], f[2], round(f[3], 2), round(f[4], 2), round(f[5], 2), f[6], f[7]) == (1, 8, 0.66, 0.6, 0.20, 8, 106)
     assert (round(f[8], 1), round(f[9], 3), f[10]) == (7.6, 0.025, "TRAP 1 × B=0.50 t=1:1 H=0.50")
