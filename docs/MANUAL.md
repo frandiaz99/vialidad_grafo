@@ -21,7 +21,7 @@ conexiones):
 2. Le suma las curvas de los nodos que recibe, **corridas por el tiempo de viaje** de cada tramo.
 3. Calcula Q(t) = C·A(t)·I(t)/360 para t = 1…240 y toma **Qmáx** y **T Qmáx**.
 4. Dimensiona el conducto con Manning para Qmáx y obtiene tirante y **velocidad**.
-5. Calcula el **tiempo de viaje** del tramo: L / V (o un valor constante).
+5. Calcula el **tiempo de viaje** del tramo: L / V, como el sistema antiguo.
 6. Calcula el **caudal del sumidero** de la subcuenca propia.
 
 ## 2. Formas de uso
@@ -89,8 +89,7 @@ entre corchetes, por ejemplo "Tc propio (Tci) [min]": Tc propio (Tci), Área pro
 Caudal máximo (Qmáx), Tiempo del máximo (TQmáx), L, S, n, sección, V, tirante, retardo (TR), sumidero y avisos.
 Ai, Af y Tci son los nombres de las hojas `A` y `Tc` de Libro1.
 
-En la pestaña **Lluvia y parámetros**, "Tiempo de viaje constante (Tv)" solo se puede editar si el modo es
-"Tv constante". Todos los valores de esa pestaña son **valores por defecto** en una obra nueva y en el
+Todos los valores de la pestaña **Lluvia y parámetros** son **valores por defecto** en una obra nueva y en el
 ejemplo; al abrir un Excel se reemplazan por los de sus hojas `Obra` y `Lluvia`.
 
 La obra en edición se guarda en el navegador y se puede retomar con "Continuar".
@@ -153,8 +152,7 @@ El tiempo de viaje de cada tramo se decide en este orden (gana el primero que es
 |---|---|---|
 | 1 | **Tv fijo (min)** del nodo | Ese valor, tal cual |
 | 2 | **V fija (m/s)** del nodo | Largo / V fija, redondeado a minutos, con el arrastre del redondeo. Equivale a la columna Vesc de `Libro1.xlsx` |
-| 3 | Modo de la obra `constante` | El mismo valor para todos los tramos (por ejemplo, 3 min) |
-| 4 | Modo de la obra `L/V` (como el sistema antiguo) | Largo / velocidad del conducto dimensionado, redondeado a minutos. Lo que se pierde al redondear se arrastra al nodo siguiente |
+| 3 | Ninguno de los dos (lo normal; como el sistema antiguo) | Largo / velocidad del conducto dimensionado, redondeado a minutos. Lo que se pierde al redondear se arrastra al nodo siguiente |
 
 La columna "Origen del retardo" de los resultados indica cuál se usó. En pantalla, el retardo impuesto
 se marca con `*`.
@@ -189,7 +187,7 @@ valor por defecto y **se avisa**, para que nunca se calcule con un dato que nadi
 
 | Celda vacía | Valor usado | Dónde se ve el aviso |
 |---|---|---|
-| Parámetros de la hoja `Obra` (tiempo de viaje, Tv constante, duración, tiempo de entrada, diámetro mínimo, paso comercial) | Los de la tabla de la hoja `Obra` (punto 4) | Fila "Avisos de la obra" en `Resultados`, consola y mensaje en pantalla |
+| Parámetros de la hoja `Obra` (duración, tiempo de entrada, diámetro mínimo, paso comercial) | Los de la tabla de la hoja `Obra` (punto 4) | Fila "Avisos de la obra" en `Resultados`, consola y mensaje en pantalla |
 | Sin hoja `Lluvia` ni fórmula | 343; −0,481; 12 | Igual que la anterior |
 | n de Manning | 0,013 | Columna "Avisos" del nodo |
 | N° de conductos | 1 | Columna "Avisos" del nodo |
@@ -245,8 +243,6 @@ empiezan en la primera fila con una duración numérica y el encabezado es la fi
 | Parámetro | Por defecto |
 |---|---|
 | Nombre de la obra | — |
-| Tiempo de viaje (L/V o constante) | L/V |
-| Tv constante (min) | 3 |
 | Duración máxima de lluvia (min) | 240 |
 | Tiempo de entrada por defecto (min) | 5 |
 | Diámetro mínimo (m) | 0 |
@@ -307,10 +303,17 @@ El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla d
 ancho o diámetro, talud 1:m en trapeciales y altura H1 si está cargada); "(a presión)" cuando corresponde y "—" si el
 tramo no tiene conducto.
 
-**Encabezado:** la ecuación de la lluvia usada, por ejemplo `I = 459.9 x d-0.424 - 25.6 (R = 10 años)`. Sale del texto
-cargado en **Lluvia y parámetros → Ecuación (texto para las planillas)**; si está vacío, de los coeficientes a, b, c
-(curvas de fórmula) o "Lluvia de la tabla de intensidades" (curvas de tabla). La recurrencia se agrega sola. Es solo
-texto: el cálculo usa siempre la curva.
+**Encabezado:** la ecuación de la lluvia usada, por ejemplo `I = 649.41 x d-0.619 (R = 10 años)`. **Se arma sola:**
+- curva de fórmula: con sus coeficientes a, b, c;
+- curva de tabla (hoja `Lluvia` o archivo `LLUVIAxx`): con la fórmula I = a·d^b − c que reproduce la tabla. Las tablas
+  del sistema antiguo se generaron con una fórmula, así que se recupera exacta (`LLUVIA02` → 343; −0,481; 12). Si la
+  tabla no responde a esa forma, dice "Lluvia de la tabla de intensidades".
+
+La recurrencia "(R = … años)" se agrega del nombre de la curva. Si se quiere otro texto, se puede escribir en
+**Lluvia y parámetros → Ecuación en las planillas** (opcional). Es solo texto: el cálculo usa siempre la curva.
+
+Las planillas de obras anteriores que tenían "Tiempo de viaje: constante" se abren igual, con un aviso: el tiempo de
+viaje se calcula siempre con L / V (o con V fija / Tv fijo por tramo).
 
 ## 5. Sistema antiguo
 

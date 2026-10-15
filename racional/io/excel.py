@@ -25,7 +25,7 @@ from openpyxl.utils import get_column_letter
 from ..core.constantes import CONSTANTES
 from ..core.hidraulica import SeccionSpec
 from ..core.lluvia import CurvaIDF
-from ..core.modelo import MODO_TV_CONSTANTE, MODO_TV_LV, Isocrona, Nodo, Obra, Parametros, buscar_curva
+from ..core.modelo import Isocrona, Nodo, Obra, Parametros, buscar_curva
 
 
 class ErrorPlanilla(ValueError):
@@ -65,7 +65,6 @@ COLUMNAS_NODOS = [
 
 # Parámetros de obra que, si faltan, generan un aviso (clave -> texto del valor usado)
 _AVISAR_OBRA = {
-    "modo_tv": "L/V (velocidad del conducto)",
     "duracion_lluvia": "240 min",
     "t_inicio": "5 min",
     "diametro_min": "0 (sin diámetro mínimo)",
@@ -74,8 +73,6 @@ _AVISAR_OBRA = {
 
 PARAMETROS_OBRA = [
     ("nombre", "Nombre de la obra", ""),
-    ("modo_tv", "Tiempo de viaje (L/V o constante)", MODO_TV_LV),
-    ("tv_constante", "Tv constante (min)", 3),
     ("duracion_lluvia", "Duración máxima de lluvia (min)", 240),
     ("t_inicio", "Tiempo de entrada por defecto (min)", 5),
     ("diametro_min", "Diámetro mínimo (m)", 0.0),
@@ -139,16 +136,15 @@ def leer_obra(path) -> Obra:
                 p[claves[_norm(fila[0])]] = fila[1]
                 cargados.add(claves[_norm(fila[0])])
 
-    modo = MODO_TV_CONSTANTE if _norm(p["modo_tv"]).startswith("const") else MODO_TV_LV
-    par = Parametros(duracion_lluvia=int(_num(p["duracion_lluvia"], 240)), modo_tv=modo,
-                     tv_constante=int(_num(p["tv_constante"], 3)), t_inicio=int(_num(p["t_inicio"], 5)))
+    par = Parametros(duracion_lluvia=int(_num(p["duracion_lluvia"], 240)), t_inicio=int(_num(p["t_inicio"], 5)))
     obra = Obra(nombre=str(p["nombre"] or ""), parametros=par)
     avisos = obra.avisos
     for clave, usado in _AVISAR_OBRA.items():
         if clave not in cargados:
             avisos.append(f"Obra: '{titulos[clave]}' vacío, se usó {usado}")
-    if modo == MODO_TV_CONSTANTE and "tv_constante" not in cargados:
-        avisos.append(f"Obra: '{titulos['tv_constante']}' vacío, se usó 3 min")
+    if _tiempo_de_viaje_constante(ws):
+        avisos.append("Obra: la opción 'Tv constante' ya no existe; el tiempo de viaje se calcula con L / V del "
+                      "conducto, como el sistema antiguo (para un tramo puntual usar V fija o Tv fijo en Nodos)")
     curvas = _leer_lluvia(wb, p, par.duracion_lluvia, cargados)
     if _hoja(wb, "Lluvia") is None:
         faltan = [titulos[k] for k in ("lluvia_a", "lluvia_b", "lluvia_c") if k not in cargados]
@@ -289,6 +285,14 @@ def _leer_isocronas(wb, obra: Obra):
         nuevas.setdefault(nid, []).append(Isocrona(int(_num(fila[1])), _num(fila[2], 0.0), _num(fila[3], 0.0)))
     for nid, iso in nuevas.items():
         obra.nodos[nid].isocronas = sorted(iso, key=lambda x: x.t)
+
+
+def _tiempo_de_viaje_constante(ws) -> bool:
+    """Planillas anteriores: fila "Tiempo de viaje (L/V o constante)" con "constante"."""
+    if ws is None:
+        return False
+    return any(fila and _norm(fila[0]).startswith("tiempodeviaje") and len(fila) > 1
+               and _norm(fila[1]).startswith("const") for fila in ws.iter_rows(values_only=True))
 
 
 def _texto_ecuacion_obra(ws) -> str:
@@ -486,7 +490,7 @@ def escribir_obra(obra: Obra, path) -> None:
     par = obra.parametros
     seccion0 = next(iter(obra.nodos.values())).seccion if obra.nodos else SeccionSpec()
     valores = {
-        "nombre": obra.nombre, "modo_tv": par.modo_tv, "tv_constante": par.tv_constante,
+        "nombre": obra.nombre,
         "duracion_lluvia": par.duracion_lluvia, "t_inicio": par.t_inicio,
         "diametro_min": seccion0.diametro_min, "paso_comercial": seccion0.paso_comercial,
         "recurrencia": obra.lluvia.nombre if obra.lluvia else "", "lluvia_nombre": None,

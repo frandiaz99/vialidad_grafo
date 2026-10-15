@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from ..core.lluvia import CurvaIDF, texto_formula
+from ..core.lluvia import CurvaIDF
 
 # (título, formato de Excel, decimales para el PDF; None = texto o entero tal cual)
 COLUMNAS_RESULTADOS = [
@@ -76,9 +76,7 @@ def ecuacion_lluvia(curva: CurvaIDF | None) -> str:
     """Texto del encabezado de las planillas, p. ej. "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"."""
     if curva is None:
         return ""
-    texto = (curva.formula or "").strip()
-    if not texto:
-        texto = texto_formula(*curva.coeficientes) if curva.coeficientes else "Lluvia de la tabla de intensidades"
+    texto = curva.ecuacion() or "Lluvia de la tabla de intensidades"
     if not re.search(r"\bR\s*=", texto):
         m = re.search(r"R\s*=\s*(\d+(?:[.,]\d+)?)", curva.nombre or "")
         if m:

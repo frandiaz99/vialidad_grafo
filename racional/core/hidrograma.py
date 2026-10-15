@@ -22,7 +22,7 @@ import numpy as np
 
 from .constantes import CONV_LS, CONV_M3S
 from .hidraulica import ErrorHidraulico, ResultadoHidraulico, dimensionar
-from .modelo import MODO_TV_CONSTANTE, Nodo, Obra
+from .modelo import Nodo, Obra
 from .red import orden_de_calculo
 
 
@@ -34,7 +34,7 @@ class ResultadoNodo:
     ac: np.ndarray  # C*A acumulado (ha) por minuto, índice t-1
     q: np.ndarray  # Q(t) m3/s
     tr: int = 0  # retardo del tramo, min
-    origen_tv: str = ""  # de dónde sale el retardo: "Tv fijo", "V fija", "L/V" o "constante"
+    origen_tv: str = ""  # de dónde sale el retardo: "Tv fijo", "V fija" o "L/V"
     dif: float = 0.0  # resto del redondeo del retardo, s
     sdif: float = 0.0  # resto arrastrado desde aguas arriba, s
     q_sumidero: float = 0.0  # l/s, sólo subcuenca propia
@@ -127,11 +127,9 @@ def calcular(obra: Obra) -> dict[int, ResultadoNodo]:
             except ErrorHidraulico as e:
                 r.avisos.append(f"Hidráulica: {e}")
 
-        # Tiempo de viaje: Tv fijo del tramo > V fija del tramo > modo de la obra
+        # Tiempo de viaje: Tv fijo del tramo > V fija del tramo > L / V del conducto (como el sistema antiguo)
         if nodo.tv_fijo is not None:
             r.tr, r.dif, r.origen_tv = int(nodo.tv_fijo), 0.0, "Tv fijo"
-        elif par.modo_tv == MODO_TV_CONSTANTE and not nodo.v_fija:
-            r.tr, r.dif, r.origen_tv = int(par.tv_constante), 0.0, "constante"
         else:
             v_viaje = nodo.v_fija or v
             r.origen_tv = "V fija" if nodo.v_fija else "L/V"

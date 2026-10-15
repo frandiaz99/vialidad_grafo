@@ -11,7 +11,7 @@ from tests.test_libro1 import obra as obra_libro1
 
 def test_v_fija_reproduce_hoja_datos_de_libro1():
     """Libro1 usa Vesc = 0,5 m/s y L = 1000 m: TV = 33 min en cada tramo."""
-    o = obra_libro1(1000, "L/V")
+    o = obra_libro1(1000)
     for n in o.nodos.values():
         n.v_fija = 0.5
     res = hidrograma.calcular(o)
@@ -19,17 +19,14 @@ def test_v_fija_reproduce_hoja_datos_de_libro1():
     assert round(res[6].q_max, 3) == 0.275
 
 
-def test_prioridad_tv_fijo_v_fija_modo_obra():
-    o = obra_libro1(1000, "constante", tv=3)
+def test_prioridad_tv_fijo_v_fija_l_sobre_v():
+    o = obra_libro1(1000)
     o.nodos[1].tv_fijo = 7
     o.nodos[1].v_fija = 0.5  # Tv fijo tiene prioridad
     o.nodos[2].v_fija = 2.0  # 1000 / 2 / 60 = 8,33 -> 8
     res = hidrograma.calcular(o)
     assert (res[1].tr, res[1].origen_tv) == (7, "Tv fijo")
     assert (res[2].tr, res[2].origen_tv) == (8, "V fija")
-    assert (res[3].tr, res[3].origen_tv) == (3, "constante")
-    o.parametros.modo_tv = "L/V"
-    res = hidrograma.calcular(o)
     assert res[3].origen_tv == "L/V"
     assert res[3].tr == int(1000 / res[3].hidraulica.velocidad / 60 + 0.5)
 
@@ -58,7 +55,6 @@ def test_avisos_por_valores_por_defecto(tmp_path):
     assert "N° de conductos vacío, se usó 1" in avisos
     assert "n de Manning vacío, se usó 0,013" in avisos
     assert "C vacío: la subcuenca no aporta caudal" in avisos
-    assert any("Tiempo de viaje" in a for a in obra.avisos)
     assert any("sin hoja 'Lluvia'" in a for a in obra.avisos)
     res = hidrograma.calcular(obra)
     assert "n de Manning vacío, se usó 0,013" in res[1].avisos

@@ -12,9 +12,8 @@ ANT = {1: [], 2: [], 3: [1, 2], 4: [3], 5: [], 6: [4, 5]}
 D_MUR = {1: 0.4, 2: 0.5, 3: 0.6, 4: 0.7, 5: 0.5, 6: 0.9}
 
 
-def obra(longitud, modo="L/V", tv=3, t_inicio=5):
-    o = Obra(nombre="Libro1", lluvia=CurvaIDF.desde_formula(343, -0.481, 12),
-             parametros=Parametros(modo_tv=modo, tv_constante=tv))
+def obra(longitud, t_inicio=5):
+    o = Obra(nombre="Libro1", lluvia=CurvaIDF.desde_formula(343, -0.481, 12), parametros=Parametros())
     for i, (tc, a) in TC_A.items():
         o.agregar(Nodo(i, longitud, [Isocrona(t_inicio, 0, 0.6), Isocrona(tc, a, 0.6)], ANT[i],
                        SeccionSpec("C", 1, 0.013, 0.002, D_MUR[i])))

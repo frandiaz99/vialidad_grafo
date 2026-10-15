@@ -23,7 +23,7 @@ Para generar una planilla de ejemplo: `python -m racional plantilla obra.xlsx`.
 
 | Hoja | Contenido |
 |---|---|
-| `Obra` | Nombre, tiempo de viaje (`L/V` o `constante`), Tv constante, duración máxima de lluvia, tiempo de entrada por defecto, diámetro mínimo, paso de diámetros comerciales y fórmula de lluvia `I = a·d^b − c` |
+| `Obra` | Nombre, duración máxima de lluvia, tiempo de entrada por defecto, diámetro mínimo, paso de diámetros comerciales y fórmula de lluvia `I = a·d^b − c` |
 | `Nodos` | Una fila por nodo: rótulos, longitud del tramo, subcuenca (T inicio, Tc, A, C) y conducto (tipo C/R/T, N°, n, pendiente en ‰, D, B, tirante, talud, H1, a presión). **La celda vacía es la incógnita.** |
 | `Conexiones` | `Nodo \| Recibe \| Recibe \| …`, con cualquier cantidad de nodos anteriores |
 | `Isocronas` | *(opcional)* `Nodo \| T \| A \| C`, varias filas por nodo, para subcuencas que no crecen linealmente |
