@@ -342,3 +342,9 @@ contra 8,63). Venían de dos detalles del Fortran que ahora se emulan:
 - Arriba de las pestañas aparece un aviso en rojo cuando hay tramos sin conducto.
 - Al importar con el `PRT`, se informa si el resultado coincide con el del sistema antiguo.
 - El archivo `D` indica con qué lluvia se hizo la corrida, y esa queda seleccionada.
+
+**Fórmula de la lluvia del encabezado.** La planilla original de MB dice I = 459,9 · d^−0,424 − 25,6 (R = 10 años),
+que es la curva R = 10 de la hoja LLUVIA de Libro1. Pero el archivo `LLUVIA10` con el que se calculó responde
+exactamente a otra fórmula, I = 649,41 · d^−0,619 (se recupera de la tabla sin error). Los caudales de la planilla
+salen de `LLUVIA10`; el encabezado era solo texto. El sistema nuevo arma el encabezado con la fórmula de la curva
+realmente usada.

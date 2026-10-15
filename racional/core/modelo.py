@@ -56,15 +56,11 @@ class Nodo:
         return next((p.c for p in self.isocronas if p.area >= amax), self.isocronas[-1].c)
 
 
-MODO_TV_LV = "L/V"  # tiempo de viaje = longitud / velocidad (como el Fortran)
-MODO_TV_CONSTANTE = "constante"
 
 
 @dataclass
 class Parametros:
     duracion_lluvia: int = 240  # min (DLLV)
-    modo_tv: str = MODO_TV_LV
-    tv_constante: int = 3  # min, usado si modo_tv == "constante"
     # Cálculo idéntico a RACIONAL.EXE: precisión simple (REAL*4) y valores pasados aguas abajo
     # redondeados a 2 decimales, como los guardaba el archivo TMP.
     redondeo_legacy: bool = True

@@ -95,7 +95,7 @@ function estado() {
 function obraVacia() {
   return {
     nombre: "Obra nueva",
-    parametros: { duracion_lluvia: 240, modo_tv: "L/V", tv_constante: 3, t_inicio: 5, diametro_min: 0, paso_comercial: 0.1 },
+    parametros: { duracion_lluvia: 240, t_inicio: 5, diametro_min: 0, paso_comercial: 0.1 },
     lluvia: { seleccion: "R=2", curvas: [{ nombre: "R=2", formula: "", coeficientes: [343, -0.481, 12], valores: [] }] },
     nodos: [],
   };
@@ -293,11 +293,6 @@ function seleccionar(id, { desplazar = false } = {}) {
 function renderParametros() {
   $("#nombre").value = obra.nombre || "";
   const p = obra.parametros;
-  $("#p-modo").value = p.modo_tv || "L/V";
-  $("#p-tv").value = p.tv_constante ?? "";
-  const constante = (p.modo_tv || "L/V") === "constante";
-  $("#p-tv").disabled = !constante;
-  $("#p-tv").title = constante ? "" : "Solo se usa con «Tv constante»";
   $("#p-dllv").value = p.duracion_lluvia ?? "";
   $("#p-tini").value = p.t_inicio ?? "";
   $("#p-dmin").value = p.diametro_min ?? "";
@@ -314,7 +309,7 @@ function renderParametros() {
   }
   $("#ll-ecuacion").value = cur.formula || "";
   $("#ll-ecuacion").placeholder = esFormula && c[0] !== null && c[1] !== null
-    ? `I = ${c[0]} x d${c[1]}${c[2] ? " - " + c[2] : ""}` : "Lluvia de la tabla de intensidades";
+    ? `I = ${c[0]} x d${c[1]}${c[2] ? " - " + c[2] : ""}` : (cur.ecuacion_auto || "Lluvia de la tabla de intensidades");
   $("#ll-tabla").textContent = !obra.lluvia.curvas.length ? "Sin curva de lluvia."
     : esFormula ? "" : `La curva ${cur.nombre} es una tabla de ${(cur.valores || []).length} valores${cur.formula ? " (" + cur.formula + ")" : ""}; a, b y c solo se editan en curvas de fórmula.`;
   graficoLluvia();
@@ -340,10 +335,8 @@ function enlazarParametros() {
   const p = () => obra.parametros;
   const on = (sel, f) => $(sel).addEventListener("change", (e) => { f(e.target.value); invalidar(); graficoLluvia(); });
   on("#nombre", (v) => { obra.nombre = v; });
-  on("#p-modo", (v) => { p().modo_tv = v; renderParametros(); });
   on("#ll-sel", (v) => { obra.lluvia.seleccion = v; renderParametros(); });
   // vacío = valor por defecto; el servidor avisa cuando lo usa
-  on("#p-tv", (v) => { p().tv_constante = num(v); });
   on("#p-dllv", (v) => { p().duracion_lluvia = num(v); });
   on("#p-tini", (v) => { p().t_inicio = num(v); });
   on("#p-dmin", (v) => { p().diametro_min = num(v); });

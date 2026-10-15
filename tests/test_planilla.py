@@ -86,3 +86,40 @@ def test_planilla_mb(tmp_path):
     assert load_workbook(tmp_path / "r.xlsx")["Resultados"]["A2"].value == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
     escribir_pdf(obra, res, tmp_path / "r.pdf")
     assert (tmp_path / "r.pdf").read_bytes()[:4] == b"%PDF"
+
+
+def test_formula_deducida_de_la_tabla():
+    """Las tablas de lluvia se generaron con una fórmula I = a·d^b − c: se recupera para el encabezado."""
+    import json
+
+    from racional.core.lluvia import formula_de_tabla
+
+    libro1 = json.loads((Path(__file__).resolve().parents[1] / "racional" / "data" / "lluvia_libro1.json")
+                        .read_text(encoding="utf-8"))["curvas"]
+    assert formula_de_tabla(libro1["R=10"]) == (459.9, -0.424, 25.6)
+    tabla = CurvaIDF.desde_tabla(libro1["R=10"], nombre="R=10")
+    assert ecuacion_lluvia(tabla) == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+    assert formula_de_tabla([100.0] * 240) is None  # una tabla que no es de esa forma no inventa fórmula
+
+
+@pytest.mark.skipif(not MB.exists(), reason="faltan los archivos de la obra MB")
+def test_formula_de_las_tablas_del_sistema_antiguo():
+    assert ecuacion_lluvia(legacy.obra_desde_control(MB / "D").lluvia) == "I = 649.41 x d-0.619 (R = 10 años)"
+    ll02 = CurvaIDF.desde_tabla(legacy.leer_lluvia(MB / "LLUVIA02"), nombre="R=2")
+    assert ecuacion_lluvia(ll02) == "I = 343 x d-0.481 - 12 (R = 2 años)"
+
+
+def test_excel_anterior_con_tv_constante_avisa(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Obra"
+    ws.append(["Parámetro", "Valor"])
+    ws.append(["Tiempo de viaje (L/V o constante)", "constante"])
+    ws.append(["Tv constante (min)", 3])
+    ws = wb.create_sheet("Nodos")
+    ws.append(["Nodo", "Long. (m)", "Tc (min)", "A (ha)", "C", "Tipo (C/R/T)", "N° conductos", "n Manning", "Pendiente (‰)"])
+    ws.append([1, 100, 10, 1.0, 0.5, "C", 1, 0.013, 2])
+    wb.save(tmp_path / "x.xlsx")
+    obra = excel.leer_obra(tmp_path / "x.xlsx")
+    assert any("Tv constante' ya no existe" in a for a in obra.avisos)
+    assert hidrograma.calcular(obra)[1].origen_tv == "L/V"

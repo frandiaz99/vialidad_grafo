@@ -158,16 +158,13 @@
         <label>b <input id="ll-b" type="number" step="any"></label>
         <label>c <input id="ll-c" type="number" step="any"></label>
         <p id="ll-tabla" class="nota"></p>
-        <label>Ecuación (texto para las planillas) <input id="ll-ecuacion" type="text" placeholder="I = 459.9 x d-0.424 - 25.6"></label>
-        <p class="nota">Encabeza la planilla impresa y el Excel de resultados, p. ej. <i>I = 459.9 x d-0.424 - 25.6</i>; la recurrencia (R = … años) se agrega sola. Es solo texto: el cálculo usa la curva.</p>
+        <label>Ecuación en las planillas (opcional) <input id="ll-ecuacion" type="text"></label>
+        <p class="nota">Encabeza la planilla impresa y el Excel de resultados. <b>Se completa sola</b> (en gris): con a, b, c si la curva es una fórmula, o con la fórmula que reproduce la tabla. Escribir algo acá solo cambia el texto; el cálculo usa siempre la curva.</p>
         <div id="graf-lluvia" class="grafico-cont chico"></div>
       </section>
       <section class="tarjeta form">
         <h3>Parámetros</h3>
-        <label>Tiempo de viaje en conductos
-          <select id="p-modo"><option value="L/V">Tv = L / V (velocidad del conducto)</option><option value="constante">Tv constante</option></select>
-        </label>
-        <label>Tiempo de viaje constante (Tv) [min] <input id="p-tv" type="number" min="0" step="1" placeholder="3"></label>
+        <p class="nota">Tiempo de viaje en los conductos: <b>L / V</b> (largo / velocidad del conducto), como el sistema antiguo. Para un tramo puntual se puede imponer <b>V fija</b> o <b>Tv fijo</b> en la pestaña Datos.</p>
         <label>Duración máxima de lluvia (min) <input id="p-dllv" type="number" min="1" step="1" placeholder="240"></label>
         <label>Tiempo de entrada por defecto (min) <input id="p-tini" type="number" min="1" step="1" placeholder="5"></label>
         <label>Diámetro mínimo (m) <input id="p-dmin" type="number" min="0" step="0.05" placeholder="0"></label>
@@ -236,7 +233,7 @@
       <b>Sin conducto ni V fija no hay velocidad:</b> el retardo queda en 0, todos los picos se suman a la vez y los caudales salen mayores. La app lo avisa arriba de las pestañas.</p>
 
     <h3>4. Tiempo de viaje del tramo</h3>
-    <p>Gana el primero cargado: <b>Tv fijo</b> → <b>V fija</b> (L / V fija) → <b>Tv constante</b> de la obra → <b>L / V</b> del conducto dimensionado.
+    <p>Gana el primero cargado: <b>Tv fijo</b> → <b>V fija</b> (L / V fija) → <b>L / V</b> del conducto dimensionado (lo normal, como el sistema antiguo).
       Se redondea a minutos y el resto se arrastra aguas abajo (como el sistema antiguo). En Resultados, el retardo impuesto se marca con *.</p>
 
     <h3>5. Conductos</h3>
@@ -275,7 +272,7 @@
       <tr><td>IZQ, TTL</td><td>Opcionales</td><td>Rótulos (conducto, cuenca, tramo) y nombre de la obra</td></tr>
       <tr><td>TMP, S, *.EXE</td><td>No se usan</td><td>—</td></tr>
     </table>
-    <p><b>Salida:</b> Excel con <b>Resultados</b> (las mismas columnas que la planilla impresa: Nodo, Tramo, Tc, A, C, Qmáx, TQmáx, Long., Pend., n, Sección, Tirante, Veloc., Sumidero) e <b>Hidrogramas</b>, y PDF. El encabezado lleva la ecuación de la lluvia que se escribe en Lluvia y parámetros. Más detalle en <code>docs/MANUAL.md</code>.</p>
+    <p><b>Salida:</b> Excel con <b>Resultados</b> (las mismas columnas que la planilla impresa: Nodo, Tramo, Tc, A, C, Qmáx, TQmáx, Long., Pend., n, Sección, Tirante, Veloc., Sumidero) e <b>Hidrogramas</b>, y PDF. El encabezado lleva la ecuación de la lluvia, que se arma sola (con a, b, c o con la fórmula que reproduce la tabla). Más detalle en <code>docs/MANUAL.md</code>.</p>
   </section>
 </main>
 </div>

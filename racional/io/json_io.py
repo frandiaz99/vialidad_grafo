@@ -20,7 +20,7 @@ def obra_a_dict(obra: Obra) -> dict:
     return {
         "nombre": obra.nombre,
         "parametros": {
-            "duracion_lluvia": par.duracion_lluvia, "modo_tv": par.modo_tv, "tv_constante": par.tv_constante,
+            "duracion_lluvia": par.duracion_lluvia,
             "t_inicio": par.t_inicio, "diametro_min": seccion0.diametro_min,
             "paso_comercial": seccion0.paso_comercial,
         },
@@ -30,6 +30,7 @@ def obra_a_dict(obra: Obra) -> dict:
                 # texto de la ecuación solo si lo escribió el usuario (el automático se recalcula con a, b, c)
                 {"nombre": c.nombre,
                  "formula": "" if c.coeficientes and c.formula == texto_formula(*c.coeficientes) else c.formula,
+                 "ecuacion_auto": "" if c.coeficientes else c.ecuacion() if not c.formula else "",
                  "coeficientes": list(c.coeficientes) if c.coeficientes else None,
                  "valores": [] if c.coeficientes else [round(float(x), 5) for x in c.valores]}
                 for c in (obra.curvas_lluvia or [ll])
@@ -64,7 +65,6 @@ def _f(v, defecto=None):
 
 # Parámetros de obra: clave -> (valor por defecto, texto del aviso si falta)
 _DEFECTOS_OBRA = {
-    "modo_tv": ("L/V", "Tiempo de viaje", "L/V (velocidad del conducto)"),
     "duracion_lluvia": (240, "Duración máxima de lluvia", "240 min"),
     "t_inicio": (5, "Tiempo de entrada por defecto", "5 min"),
     "diametro_min": (0.0, "Diámetro mínimo", "0 (sin diámetro mínimo)"),
@@ -79,13 +79,7 @@ def obra_desde_dict(d: dict) -> Obra:
         if p.get(clave) in (None, ""):
             p[clave] = defecto
             avisos.append(f"Obra: '{titulo}' vacío, se usó {texto}")
-    if p["modo_tv"] == "constante" and p.get("tv_constante") in (None, ""):
-        p["tv_constante"] = 3
-        avisos.append("Obra: 'Tv constante' vacío, se usó 3 min")
-    par = Parametros(
-        duracion_lluvia=int(_f(p["duracion_lluvia"])), modo_tv=p["modo_tv"],
-        tv_constante=int(_f(p.get("tv_constante"), 3)), t_inicio=int(_f(p["t_inicio"])),
-    )
+    par = Parametros(duracion_lluvia=int(_f(p["duracion_lluvia"])), t_inicio=int(_f(p["t_inicio"])))
     obra = Obra(nombre=d.get("nombre") or "", parametros=par, avisos=avisos)
     ll = d.get("lluvia") or {}
     # formato actual: {curvas: [...], seleccion}; formato anterior: una sola curva
