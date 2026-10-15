@@ -236,3 +236,16 @@ input::placeholder { color: var(--suave); opacity: .7; }
   .barra { padding: 8px; }
   main, .pestanas { padding-left: 8px; padding-right: 8px; }
 }
+
+/* importar sistema antiguo: zona para arrastrar y archivos agregados */
+.zona-arrastre { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+  margin: 10px 0; padding: 18px 12px; border: 2px dashed var(--borde); border-radius: 8px; text-align: center;
+  color: var(--suave); cursor: pointer; }
+.zona-arrastre:focus-visible { outline: 2px solid var(--s1, currentColor); outline-offset: 2px; }
+.zona-arrastre.encima { border-color: var(--s1, currentColor); background: color-mix(in srgb, var(--s1, #2b6cb0) 10%, transparent); color: inherit; }
+.zona-arrastre .o { font-size: 12px; }
+.leg-agregados { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.lista-agregados { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.lista-agregados li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border: 1px solid var(--borde); border-radius: 6px; }
+.lista-agregados li.no-usa { opacity: .6; }
+.lista-agregados li button { padding: 0 6px; line-height: 1.4; }

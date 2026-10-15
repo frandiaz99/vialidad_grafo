@@ -264,7 +264,7 @@
 
     <h3>9. Archivos de entrada</h3>
     <p><b>Abrir Excel:</b> hojas <b>Obra</b>, <b>Nodos</b>, <b>Conexiones</b> y opcionales <b>Isocronas</b> y <b>Lluvia</b>, o una planilla con el formato de <b>Libro1</b> (hojas Datos, N, LLUVIA y MUR).</p>
-    <p><b>Importar sistema antiguo:</b></p>
+    <p><b>Importar sistema antiguo:</b> los archivos se agregan con <b>Elegir archivos</b> o arrastrándolos al recuadro, de a uno o todos juntos, en una o varias veces. Cada archivo agregado se puede quitar con ✕.</p>
     <table class="tabla compacta">
       <tr><th>Archivo</th><th></th><th>Qué aporta</th></tr>
       <tr><td>DATOS (o DTS…)</td><td>Necesario</td><td>Longitud y subcuenca (T, A, C) de cada nodo</td></tr>
@@ -283,8 +283,17 @@
 <dialog id="dlg-legacy">
   <form method="dialog">
     <h3>Importar obra del sistema antiguo</h3>
-    <p class="nota">Seleccioná juntos los archivos de la carpeta de la obra (se puede seleccionar todo: lo que no se usa se ignora).</p>
-    <input id="in-legacy" type="file" multiple>
+    <p class="nota">Agregá los archivos de la obra de a uno, en varias veces, o todos juntos. Se puede agregar la carpeta entera: lo que no se usa se ignora.</p>
+    <div id="leg-zona" class="zona-arrastre" tabindex="0" role="button" aria-label="Arrastrar archivos o elegirlos">
+      <span>Arrastrá los archivos acá (de a uno o varios)</span>
+      <span class="o">o</span>
+      <button type="button" id="btn-leg-elegir">Elegir archivos</button>
+    </div>
+    <input id="in-legacy" type="file" multiple hidden>
+    <div class="leg-agregados">
+      <ul id="leg-agregados" class="lista-agregados"></ul>
+      <button type="button" id="btn-leg-limpiar" hidden>Quitar todos</button>
+    </div>
     <table class="tabla compacta lista-archivos">
       <thead><tr><th>Archivo</th><th></th><th>Para qué</th><th>Estado</th></tr></thead>
       <tbody id="leg-lista"></tbody>
