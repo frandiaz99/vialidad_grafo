@@ -140,6 +140,9 @@ La obra en edición se guarda en el navegador y se puede retomar con "Continuar"
 | Tabla por minuto | Hoja `Lluvia`, con una columna por recurrencia (R=2, R=5, …) |
 | Varias recurrencias | La obra guarda **todas** las curvas (cada columna de la hoja `Lluvia`, la fórmula y, al importar del sistema antiguo, todos los archivos `LLUVIA02/05/10/50` de la carpeta). Se calcula con **una**: la de "Recurrencia seleccionada (R)" de la hoja `Obra`, o la elegida en el selector **Recurrencia (R)** de la pantalla. Si no se indica, se usa la primera (con aviso) |
 
+En la pestaña **Lluvia y parámetros** hay una tabla informativa con los a, b, c del régimen de lluvias de Capital
+Federal para R = 2, 5, 10, 25, 50 y 100 años. Para calcular con una, se cargan sus a, b, c en la hoja `Obra`.
+
 No hay curvas "de fábrica": una obra nueva vacía arranca solo con la fórmula de R = 2. El ejemplo trae las cinco
 curvas de la hoja LLUVIA de Libro1 (R = 2, 5, 10, 25 y 50). La recurrencia usada figura en el mensaje al calcular,
 en la descripción de Resultados, en el título de la hoja Resultados y en el PDF.
@@ -299,9 +302,11 @@ encabezado puede ir una fila `Ecuación` con el texto de la ecuación de cada co
 El PDF (`--pdf`, o menú Archivo → Planillas para imprimir) trae la planilla de datos y la de resultados, como imprimían `PLD.EXE` y
 `PLR.EXE`. La de resultados tiene las mismas columnas que la hoja `Resultados`.
 
-**Sección:** `CIRC 1 × D=0.50`, `RECT 1 × B=0.80 H=0.60` o `TRAP 1 × B=0.50 t=1:1 H=0.50` (cantidad de conductos,
-ancho o diámetro, talud 1:m en trapeciales y altura H1 si está cargada); "(a presión)" cuando corresponde y "—" si el
-tramo no tiene conducto.
+**Sección:** `CIRC 1 x D=0.50m`, `RECT 1 x B=0.80m H=0.60m` o `TRAP 1 x B=0.50m H=0.50m t=1:1` (cantidad de
+conductos, diámetro o ancho, altura H1 si está cargada y talud 1:m en trapeciales); "(a presión)" cuando corresponde
+y "—" si el tramo no tiene conducto.
+
+**Tc:** en los nodos sin área propia (empalmes) se informa 6, como la planilla del sistema antiguo.
 
 **Encabezado:** la ecuación de la lluvia usada, por ejemplo `I = 649.41 x d-0.619 (R = 10 años)`. **Se arma sola:**
 - curva de fórmula: con sus coeficientes a, b, c;

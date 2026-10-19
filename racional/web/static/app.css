@@ -249,3 +249,8 @@ input::placeholder { color: var(--suave); opacity: .7; }
 .lista-agregados li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border: 1px solid var(--borde); border-radius: 6px; }
 .lista-agregados li.no-usa { opacity: .6; }
 .lista-agregados li button { padding: 0 6px; line-height: 1.4; }
+
+/* tabla informativa de lluvias de Capital Federal */
+.tabla-regimen { width: auto; }
+.tabla-regimen th { white-space: normal; }
+.tabla-regimen td { padding-inline: 12px; }
