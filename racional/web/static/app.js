@@ -315,9 +315,14 @@ function asegurarFormula(coef, r) {
   obra.lluvia.seleccion = nombre;
 }
 
+/** a, b, c de una curva: los de la fórmula o, si es una tabla, los que la reproducen (null si no hay). */
+function coefDe(c) { return c ? (c.coeficientes || c.coef_auto || null) : null; }
+
 function renderRegimen() {
-  const cur = curvaSel();
-  const enUso = (x) => cur && cur.coeficientes && [x.a, x.b, x.c].every((v, k) => Math.abs((cur.coeficientes[k] ?? NaN) - v) < 1e-9);
+  // se resalta la fila de Capital Federal que coincide con la curva en uso (fórmula o tabla), dentro del redondeo
+  const coef = coefDe(curvaSel());
+  const tol = [0.05, 0.0005, 0.05];
+  const enUso = (x) => !!coef && [x.a, x.b, x.c].every((v, k) => Math.abs((coef[k] ?? NaN) - v) <= tol[k]);
   $("#regimen-cf").replaceChildren(...LLUVIAS_CAPITAL.map((x) => {
     const uso = enUso(x);
     return el("tr", { class: uso ? "en-uso" : "" },
@@ -345,16 +350,22 @@ function renderParametros() {
   const esFormula = !!cur.coeficientes;
   const f = curvaFormula();
   const c = esFormula ? cur.coeficientes : [null, null, null];
-  // a, b, c siempre editables: muestran la fórmula de la obra (si existe)
-  const cf = f ? f.coeficientes : [null, null, null];
-  for (const [k, id] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) $(id).value = cf[k] ?? "";
-  $("#ll-r").value = f ? (recurrenciaDe(f.nombre) ?? "") : "";
+  // a, b, c muestran la curva en uso: los de la fórmula, o vacíos con los de la tabla en gris
+  const auto = esFormula ? null : cur.coef_auto;
+  for (const [k, id] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
+    $(id).value = esFormula ? (cur.coeficientes[k] ?? "") : "";
+    $(id).placeholder = auto ? String(auto[k]) : "";
+  }
+  $("#ll-r").value = esFormula ? (recurrenciaDe(cur.nombre) ?? "") : "";
+  $("#ll-r").placeholder = esFormula ? "" : String(recurrenciaDe(cur.nombre) ?? "");
   $("#ll-ecuacion").value = cur.formula || "";
   $("#ll-ecuacion").placeholder = esFormula && c[0] !== null && c[1] !== null
     ? `I = ${c[0]} x d${c[1]}${c[2] ? " - " + c[2] : ""}` : (cur.ecuacion_auto || "Lluvia de la tabla de intensidades");
   $("#ll-tabla").textContent = !obra.lluvia.curvas.length ? "Sin curva de lluvia."
     : esFormula ? `Se calcula con la fórmula a, b, c${recurrenciaDe(cur.nombre) ? ` (R = ${recurrenciaDe(cur.nombre)} años)` : ""}.`
-    : `Se calcula con la tabla ${cur.nombre} (${(cur.valores || []).length} valores).${f ? ` La fórmula (${f.nombre.replace(/^Fórmula\s*/, "") || "a, b, c"}) queda guardada.` : ""}`;
+    : `Se calcula con la tabla ${cur.nombre} (${(cur.valores || []).length} valores). `
+      + (auto ? "En gris, la fórmula que la reproduce." : "La tabla no responde a una fórmula a · d^b − c.")
+      + (f ? ` La fórmula (${f.nombre.replace(/^Fórmula\s*/, "") || "a, b, c"}) queda guardada.` : "");
   renderRegimen();
   graficoLluvia();
 }
@@ -410,10 +421,11 @@ function enlazarParametros() {
   // a, b, c: editar uno pasa a calcular con la fórmula (si no existía, parte de Capital Federal de la misma R)
   for (const [k, sel] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
     on(sel, (v) => {
-      const f = curvaFormula();
-      const r = f ? recurrenciaDe(f.nombre) : recurrenciaDe(curvaSel()?.nombre);
+      // parte de la curva en uso: la fórmula, la fórmula que reproduce la tabla o Capital Federal de la misma R
+      const cur = curvaSel();
+      const r = recurrenciaDe(cur?.nombre);
       const x = capitalDe(r);
-      const coef = f ? [...f.coeficientes] : [x.a, x.b, x.c];
+      const coef = [...(coefDe(cur) || [x.a, x.b, x.c])];
       coef[k] = num(v);
       asegurarFormula(coef, r ?? x.r);
       renderParametros();
