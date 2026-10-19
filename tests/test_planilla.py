@@ -18,11 +18,11 @@ MB = Path(__file__).resolve().parents[1] / "b10" / "b10"
 def test_seccion_trapecial_con_talud():
     q = 0.2
     h = dimensionar(q, SeccionSpec("T", 1, 0.025, pendiente=0.0076, base=0.5, talud=1.0, h1=0.5))
-    assert seccion_texto(h) == "TRAP 1 × B=0.50 t=1:1 H=0.50"
+    assert seccion_texto(h) == "TRAP 1 x B=0.50m H=0.50m t=1:1"
     h = dimensionar(q, SeccionSpec("T", 2, 0.025, pendiente=0.0076, base=0.5, talud=1.5))
-    assert seccion_texto(h) == "TRAP 2 × B=0.50 t=1:1.5"
+    assert seccion_texto(h) == "TRAP 2 x B=0.50m t=1:1.5"
     h = dimensionar(q, SeccionSpec("C", 1, 0.013, pendiente=0.002))
-    assert seccion_texto(h).startswith("CIRC 1 × D=")
+    assert seccion_texto(h).startswith("CIRC 1 x D=") and seccion_texto(h).endswith("m")
     assert seccion_texto(None) == "—"
 
 
@@ -80,8 +80,10 @@ def test_planilla_mb(tmp_path):
     assert [fila_resultados(obra.nodos[i], res[i], abajo)[1] for i in (1, 3, 99, 100)] == ["1-3", "3-10", "99-100", ""]
     f = fila_resultados(obra.nodos[1], res[1])
     assert (f[0], f[2], round(f[3], 2), round(f[4], 2), round(f[5], 2), f[6], f[7]) == (1, 8, 0.66, 0.6, 0.20, 8, 106)
-    assert (round(f[8], 1), round(f[9], 3), f[10]) == (7.6, 0.025, "TRAP 1 × B=0.50 t=1:1 H=0.50")
+    assert (round(f[8], 1), round(f[9], 3), f[10]) == (7.6, 0.025, "TRAP 1 x B=0.50m H=0.50m t=1:1")
     assert (round(f[11], 2), round(f[12], 2), round(f[13])) == (0.26, 1.02, 197)
+    # nodos sin área propia (empalmes): Tc = 6, como la planilla vieja
+    assert [fila_resultados(obra.nodos[i], res[i])[2] for i in (9, 14, 100)] == [6, 6, 6]
     excel.escribir_resultados(obra, res, tmp_path / "r.xlsx")
     assert load_workbook(tmp_path / "r.xlsx")["Resultados"]["A2"].value == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
     escribir_pdf(obra, res, tmp_path / "r.pdf")

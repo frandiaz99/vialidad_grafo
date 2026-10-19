@@ -88,7 +88,7 @@ def test_hoja_resultados_con_formato_de_planilla(tmp_path):
     f = filas[3]
     assert f[2:5] == (7, pytest.approx(0.25), 0.6)  # A = área propia (la acumulada es 1,75)
     assert round(f[5], 2) == 0.24 and f[6] == 15
-    assert (round(f[8], 1), f[9], f[10]) == (2.0, 0.013, "CIRC 1 × D=0.60")
+    assert (round(f[8], 1), f[9], f[10]) == (2.0, 0.013, "CIRC 1 x D=0.60m")
     celda = {c.column_letter: c for c in ws[5]}
     assert (celda["I"].number_format, celda["J"].number_format) == ("0.0", "0.000")
 

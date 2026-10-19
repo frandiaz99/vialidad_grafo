@@ -171,6 +171,23 @@
         <label>Paso de diámetros comerciales (m) <input id="p-paso" type="number" min="0" step="0.05" placeholder="0.10"></label>
         <p class="nota">Si un parámetro queda vacío se usa el valor en gris y se avisa. Cualquier cambio recalcula la obra.</p>
       </section>
+      <section class="tarjeta regimen">
+        <h3>Régimen de lluvias en Capital Federal</h3>
+        <p class="nota">I = a · d<sup>b</sup> − c</p>
+        <table class="tabla tabla-regimen">
+          <thead><tr><th>Recurrencia (años)</th><th>a</th><th>b</th><th>c</th></tr></thead>
+          <tbody>
+            <tr><td class="num">2</td><td class="num">343.00</td><td class="num">−0.481</td><td class="num">12.0</td></tr>
+            <tr><td class="num">5</td><td class="num">412.90</td><td class="num">−0.442</td><td class="num">19.8</td></tr>
+            <tr><td class="num">10</td><td class="num">459.90</td><td class="num">−0.424</td><td class="num">25.6</td></tr>
+            <tr><td class="num">25</td><td class="num">520.00</td><td class="num">−0.405</td><td class="num">33.5</td></tr>
+            <tr><td class="num">50</td><td class="num">564.90</td><td class="num">−0.394</td><td class="num">39.7</td></tr>
+            <tr><td class="num">100</td><td class="num">609.70</td><td class="num">−0.384</td><td class="num">46.1</td></tr>
+          </tbody>
+        </table>
+        <p class="nota">I = intensidad de la lluvia (mm/h) · d = duración de la lluvia (min) · a, b, c = parámetros de ajuste.</p>
+        <p class="nota">Solo informativa: para calcular con una de estas curvas, cargar sus a, b, c en la hoja <b>Obra</b> del Excel (filas "Fórmula lluvia a, b, c") con el nombre de su recurrencia, por ejemplo "R=10".</p>
+      </section>
       <section class="tarjeta constantes">
         <h3>Constantes del cálculo (solo lectura)</h3>
         <p class="nota">No son datos de la obra: salen de las unidades y de la geometría, igual que en el sistema antiguo.</p>

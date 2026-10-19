@@ -33,16 +33,20 @@ def _talud(m: float) -> str:
 
 
 def seccion_texto(h) -> str:
-    """CIRC 1 × D=0.50 · RECT 1 × B=0.80 H=0.60 · TRAP 1 × B=0.50 t=1:1 H=0.50 · — sin conducto."""
+    """CIRC 1 x D=0.50m · RECT 1 x B=0.80m H=0.60m · TRAP 1 x B=0.50m H=0.50m t=1:1 · — sin conducto."""
     if h is None:
         return "—"
     presion = " (a presión)" if h.presion else ""
-    alto = f" H={h.h1:.2f}" if h.h1 else ""
+    alto = f" H={h.h1:.2f}m" if h.h1 else ""
     if h.tipo == "C":
-        return f"CIRC {h.nc} × D={h.diametro:.2f}{presion}"
+        return f"CIRC {h.nc} x D={h.diametro:.2f}m{presion}"
     if h.tipo == "R":
-        return f"RECT {h.nc} × B={h.base:.2f}{alto}{presion}"
-    return f"TRAP {h.nc} × B={h.base:.2f} t={_talud(h.talud)}{alto}"
+        return f"RECT {h.nc} x B={h.base:.2f}m{alto}{presion}"
+    return f"TRAP {h.nc} x B={h.base:.2f}m{alto} t={_talud(h.talud)}"
+
+
+# Tc que se informa en los nodos sin área propia (empalmes): el sistema antiguo les cargaba T = 6 en DATOS
+TC_SIN_AREA = 6
 
 
 def tramo_texto(nodo, abajo: dict[int, int]) -> str:
@@ -57,7 +61,7 @@ def fila_resultados(nodo, r, abajo: dict[int, int] | None = None) -> list:
     ``abajo``: nodo -> nodo al que descarga (red.aguas_abajo), para el tramo cuando no está cargado."""
     h = r.hidraulica
     return [
-        nodo.id, tramo_texto(nodo, abajo or {}), nodo.tc_propio or None, nodo.area_propia, nodo.c_propio or None,
+        nodo.id, tramo_texto(nodo, abajo or {}), nodo.tc_propio or TC_SIN_AREA, nodo.area_propia, nodo.c_propio or None,
         r.q_max, r.t_q_max, nodo.longitud,
         h.pendiente * 1000 if h else None, h.n if h else None, seccion_texto(h),
         h.tirante if h else None, h.velocidad if h else None, r.q_sumidero,
