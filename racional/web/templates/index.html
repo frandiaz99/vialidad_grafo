@@ -152,11 +152,12 @@
       <section class="tarjeta form">
         <h3>Curva de lluvia</h3>
         <label>Recurrencia (R) <select id="ll-sel"></select></label>
-        <p class="nota">Las curvas disponibles son las que trae la obra (hoja Lluvia, fórmula de la hoja Obra o archivos LLUVIA del sistema antiguo). Se calcula con la seleccionada.</p>
-        <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (intensidad I en mm/h, duración d en minutos).</p>
+        <p class="nota">Las curvas que trae la obra (hoja Lluvia o archivos LLUVIA) y, siempre, una <b>fórmula</b> propia. Se calcula con la seleccionada; las demás quedan guardadas.</p>
+        <p class="nota">Fórmula <b>I = a · d<sup>b</sup> − c</b> (intensidad I en mm/h, duración d en minutos). Al cambiar a, b o c se calcula con la fórmula; con <b>Usar</b> se copian los de Capital Federal.</p>
         <label>a <input id="ll-a" type="number" step="any"></label>
         <label>b <input id="ll-b" type="number" step="any"></label>
         <label>c <input id="ll-c" type="number" step="any"></label>
+        <label>Recurrencia de la fórmula (años) <input id="ll-r" type="number" min="1" step="1"></label>
         <p id="ll-tabla" class="nota"></p>
         <label>Ecuación en las planillas (opcional) <input id="ll-ecuacion" type="text"></label>
         <p class="nota">Encabeza la planilla impresa y el Excel de resultados. <b>Se completa sola</b> (en gris): con a, b, c si la curva es una fórmula, o con la fórmula que reproduce la tabla. Escribir algo acá solo cambia el texto; el cálculo usa siempre la curva.</p>
@@ -173,20 +174,12 @@
       </section>
       <section class="tarjeta regimen">
         <h3>Régimen de lluvias en Capital Federal</h3>
-        <p class="nota">I = a · d<sup>b</sup> − c</p>
+        <p class="nota">Valores de referencia</p>
         <table class="tabla tabla-regimen">
-          <thead><tr><th>Recurrencia (años)</th><th>a</th><th>b</th><th>c</th></tr></thead>
-          <tbody>
-            <tr><td class="num">2</td><td class="num">343.00</td><td class="num">−0.481</td><td class="num">12.0</td></tr>
-            <tr><td class="num">5</td><td class="num">412.90</td><td class="num">−0.442</td><td class="num">19.8</td></tr>
-            <tr><td class="num">10</td><td class="num">459.90</td><td class="num">−0.424</td><td class="num">25.6</td></tr>
-            <tr><td class="num">25</td><td class="num">520.00</td><td class="num">−0.405</td><td class="num">33.5</td></tr>
-            <tr><td class="num">50</td><td class="num">564.90</td><td class="num">−0.394</td><td class="num">39.7</td></tr>
-            <tr><td class="num">100</td><td class="num">609.70</td><td class="num">−0.384</td><td class="num">46.1</td></tr>
-          </tbody>
+          <thead><tr><th>Recurrencia (años)</th><th>a</th><th>b</th><th>c</th><th></th></tr></thead>
+          <tbody id="regimen-cf"></tbody>
         </table>
-        <p class="nota">I = intensidad de la lluvia (mm/h) · d = duración de la lluvia (min) · a, b, c = parámetros de ajuste.</p>
-        <p class="nota">Solo informativa: para calcular con una de estas curvas, cargar sus a, b, c en la hoja <b>Obra</b> del Excel (filas "Fórmula lluvia a, b, c") con el nombre de su recurrencia, por ejemplo "R=10".</p>
+        <p class="nota">I = a · d<sup>b</sup> − c · I = intensidad de la lluvia (mm/h) · d = duración de la lluvia (min) · a, b, c = parámetros de ajuste.</p>
       </section>
       <section class="tarjeta constantes">
         <h3>Constantes del cálculo (solo lectura)</h3>

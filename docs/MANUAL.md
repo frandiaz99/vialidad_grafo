@@ -140,8 +140,19 @@ La obra en edición se guarda en el navegador y se puede retomar con "Continuar"
 | Tabla por minuto | Hoja `Lluvia`, con una columna por recurrencia (R=2, R=5, …) |
 | Varias recurrencias | La obra guarda **todas** las curvas (cada columna de la hoja `Lluvia`, la fórmula y, al importar del sistema antiguo, todos los archivos `LLUVIA02/05/10/50` de la carpeta). Se calcula con **una**: la de "Recurrencia seleccionada (R)" de la hoja `Obra`, o la elegida en el selector **Recurrencia (R)** de la pantalla. Si no se indica, se usa la primera (con aviso) |
 
-En la pestaña **Lluvia y parámetros** hay una tabla informativa con los a, b, c del régimen de lluvias de Capital
-Federal para R = 2, 5, 10, 25, 50 y 100 años. Para calcular con una, se cargan sus a, b, c en la hoja `Obra`.
+**Fórmula en pantalla (una por obra).** En **Lluvia y parámetros** siempre se puede calcular con una fórmula
+I = a · d^b − c, aunque la obra traiga solo tablas:
+- en **Recurrencia (R)** se elige "Fórmula (a, b, c)…": se crea con los valores de Capital Federal de la recurrencia
+  que estaba elegida;
+- o se escriben a, b, c (y la recurrencia de la fórmula) directamente: al cambiar uno se pasa a calcular con la
+  fórmula;
+- o se aprieta **Usar** en una fila de la tabla "Régimen de lluvias en Capital Federal" (valores de referencia para
+  R = 2, 5, 10, 25, 50 y 100 años). La fila en uso queda resaltada; si después se edita un valor a mano, deja de
+  resaltarse.
+
+Las tablas de la obra no se borran: quedan en el selector como "R=10 (tabla)" y se puede volver a ellas. La fórmula se
+llama "Fórmula R=…" y, al guardar el Excel, va a las filas a, b, c de la hoja `Obra` junto con la recurrencia
+seleccionada.
 
 No hay curvas "de fábrica": una obra nueva vacía arranca solo con la fórmula de R = 2. El ejemplo trae las cinco
 curvas de la hoja LLUVIA de Libro1 (R = 2, 5, 10, 25 y 50). La recurrencia usada figura en el mensaje al calcular,
