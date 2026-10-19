@@ -125,3 +125,25 @@ def test_excel_anterior_con_tv_constante_avisa(tmp_path):
     obra = excel.leer_obra(tmp_path / "x.xlsx")
     assert any("Tv constante' ya no existe" in a for a in obra.avisos)
     assert hidrograma.calcular(obra)[1].origen_tv == "L/V"
+
+
+def test_tablas_y_formula_elegida_en_pantalla_ida_y_vuelta(tmp_path):
+    """Obra con tablas (R=2, R=10) a la que se le agrega en pantalla la fórmula de Capital Federal R=10:
+    las tablas se conservan y la fórmula queda seleccionada al guardar y reabrir el Excel."""
+    obra = excel.plantilla_ejemplo()
+    tablas = [CurvaIDF.desde_tabla(c.valores, nombre=n) for c, n in zip(obra.curvas_lluvia[:2], ("R=2", "R=10"))]
+    formula = CurvaIDF.desde_formula(459.9, -0.424, 25.6, nombre="Fórmula R=10")
+    obra.fijar_curvas(tablas + [formula], "Fórmula R=10")
+    q_formula = hidrograma.calcular(obra)[6].q_max
+
+    excel.escribir_obra(obra, tmp_path / "o.xlsx")
+    leida = excel.leer_obra(tmp_path / "o.xlsx")
+    assert [c.nombre for c in leida.curvas_lluvia] == ["R=2", "R=10", "Fórmula R=10"]
+    assert leida.lluvia.nombre == "Fórmula R=10" and leida.lluvia.coeficientes == (459.9, -0.424, 25.6)
+    assert ecuacion_lluvia(leida.lluvia) == "I = 459.9 x d-0.424 - 25.6 (R = 10 años)"
+    assert hidrograma.calcular(leida)[6].q_max == pytest.approx(q_formula)
+
+    d = json_io.obra_a_dict(leida)
+    assert json_io.obra_desde_dict(d).lluvia.nombre == "Fórmula R=10"
+    d["lluvia"]["seleccion"] = "R=10"  # volver a la tabla
+    assert json_io.obra_desde_dict(d).lluvia.coeficientes is None

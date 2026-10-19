@@ -254,3 +254,6 @@ input::placeholder { color: var(--suave); opacity: .7; }
 .tabla-regimen { width: auto; }
 .tabla-regimen th { white-space: normal; }
 .tabla-regimen td { padding-inline: 12px; }
+.tabla-regimen tr.en-uso td { background: color-mix(in srgb, var(--s1) 16%, transparent); font-weight: 600; }
+.tabla-regimen td button { padding: 1px 8px; }
+.etiqueta-uso { font-size: 12px; color: var(--s1); }

@@ -290,6 +290,45 @@ function seleccionar(id, { desplazar = false } = {}) {
 }
 
 // ---------------------------------------------------------------- lluvia y parámetros
+// Régimen de lluvias de Capital Federal (valores de referencia): I = a·d^b − c
+const LLUVIAS_CAPITAL = [
+  { r: 2, a: 343.0, b: -0.481, c: 12.0 }, { r: 5, a: 412.9, b: -0.442, c: 19.8 },
+  { r: 10, a: 459.9, b: -0.424, c: 25.6 }, { r: 25, a: 520.0, b: -0.405, c: 33.5 },
+  { r: 50, a: 564.9, b: -0.394, c: 39.7 }, { r: 100, a: 609.7, b: -0.384, c: 46.1 },
+];
+const OPCION_FORMULA = "__formula__";
+
+/** La curva de fórmula de la obra (a lo sumo una). */
+function curvaFormula() { return obra.lluvia.curvas.find((c) => c.coeficientes); }
+function recurrenciaDe(nombre) { const m = /R\s*=\s*(\d+)/i.exec(nombre || ""); return m ? +m[1] : null; }
+function capitalDe(r) { return LLUVIAS_CAPITAL.find((x) => x.r === r) || LLUVIAS_CAPITAL[0]; }
+
+/** Crea o actualiza la fórmula de la obra y la deja seleccionada. Las tablas de la obra no se tocan. */
+function asegurarFormula(coef, r) {
+  let f = curvaFormula();
+  if (!f) { f = { nombre: "", formula: "", coeficientes: [], valores: [] }; obra.lluvia.curvas.push(f); }
+  f.coeficientes = [...coef];
+  f.formula = "";  // el texto de las planillas vuelve a armarse con a, b, c
+  let nombre = r ? `Fórmula R=${r}` : "Fórmula";
+  if (obra.lluvia.curvas.some((c) => c !== f && c.nombre === nombre)) nombre += " (a, b, c)";
+  f.nombre = nombre;
+  obra.lluvia.seleccion = nombre;
+}
+
+function renderRegimen() {
+  const cur = curvaSel();
+  const enUso = (x) => cur && cur.coeficientes && [x.a, x.b, x.c].every((v, k) => Math.abs((cur.coeficientes[k] ?? NaN) - v) < 1e-9);
+  $("#regimen-cf").replaceChildren(...LLUVIAS_CAPITAL.map((x) => {
+    const uso = enUso(x);
+    return el("tr", { class: uso ? "en-uso" : "" },
+      el("td", { class: "num" }, String(x.r)), el("td", { class: "num" }, x.a.toFixed(2)),
+      el("td", { class: "num" }, x.b.toFixed(3).replace("-", "−")), el("td", { class: "num" }, x.c.toFixed(1)),
+      el("td", {}, uso ? el("span", { class: "etiqueta-uso" }, "En uso")
+        : el("button", { type: "button", title: `Calcular con la fórmula de Capital Federal R=${x.r}`,
+          onclick: () => { asegurarFormula([x.a, x.b, x.c], x.r); renderParametros(); invalidar(); } }, "Usar")));
+  }));
+}
+
 function renderParametros() {
   $("#nombre").value = obra.nombre || "";
   const p = obra.parametros;
@@ -298,20 +337,25 @@ function renderParametros() {
   $("#p-dmin").value = p.diametro_min ?? "";
   $("#p-paso").value = p.paso_comercial ?? "";
   const sel = $("#ll-sel");
-  sel.replaceChildren(...obra.lluvia.curvas.map((c) => el("option", { value: c.nombre, selected: c === curvaSel() },
-    `${c.nombre}${c.coeficientes ? " (fórmula)" : ""}`)));
+  const opciones = obra.lluvia.curvas.map((c) => el("option", { value: c.nombre, selected: c === curvaSel() },
+    c.coeficientes ? `${c.nombre} (a, b, c)` : `${c.nombre} (tabla)`));
+  if (!curvaFormula()) opciones.push(el("option", { value: OPCION_FORMULA }, "Fórmula (a, b, c)…"));
+  sel.replaceChildren(...opciones);
   const cur = curvaSel() || {};
   const esFormula = !!cur.coeficientes;
-  const c = cur.coeficientes || [null, null, null];
-  for (const [k, id] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
-    $(id).value = esFormula ? (c[k] ?? "") : "";
-    $(id).disabled = !esFormula;
-  }
+  const f = curvaFormula();
+  const c = esFormula ? cur.coeficientes : [null, null, null];
+  // a, b, c siempre editables: muestran la fórmula de la obra (si existe)
+  const cf = f ? f.coeficientes : [null, null, null];
+  for (const [k, id] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) $(id).value = cf[k] ?? "";
+  $("#ll-r").value = f ? (recurrenciaDe(f.nombre) ?? "") : "";
   $("#ll-ecuacion").value = cur.formula || "";
   $("#ll-ecuacion").placeholder = esFormula && c[0] !== null && c[1] !== null
     ? `I = ${c[0]} x d${c[1]}${c[2] ? " - " + c[2] : ""}` : (cur.ecuacion_auto || "Lluvia de la tabla de intensidades");
   $("#ll-tabla").textContent = !obra.lluvia.curvas.length ? "Sin curva de lluvia."
-    : esFormula ? "" : `La curva ${cur.nombre} es una tabla de ${(cur.valores || []).length} valores${cur.formula ? " (" + cur.formula + ")" : ""}; a, b y c solo se editan en curvas de fórmula.`;
+    : esFormula ? `Se calcula con la fórmula a, b, c${recurrenciaDe(cur.nombre) ? ` (R = ${recurrenciaDe(cur.nombre)} años)` : ""}.`
+    : `Se calcula con la tabla ${cur.nombre} (${(cur.valores || []).length} valores).${f ? ` La fórmula (${f.nombre.replace(/^Fórmula\s*/, "") || "a, b, c"}) queda guardada.` : ""}`;
+  renderRegimen();
   graficoLluvia();
 }
 
@@ -335,7 +379,21 @@ function enlazarParametros() {
   const p = () => obra.parametros;
   const on = (sel, f) => $(sel).addEventListener("change", (e) => { f(e.target.value); invalidar(); graficoLluvia(); });
   on("#nombre", (v) => { obra.nombre = v; });
-  on("#ll-sel", (v) => { obra.lluvia.seleccion = v; renderParametros(); });
+  on("#ll-sel", (v) => {
+    if (v === OPCION_FORMULA) {
+      // nueva fórmula con los valores de Capital Federal de la misma recurrencia que estaba elegida (o R=2)
+      const x = capitalDe(recurrenciaDe(curvaSel()?.nombre));
+      asegurarFormula([x.a, x.b, x.c], x.r);
+    } else obra.lluvia.seleccion = v;
+    renderParametros();
+  });
+  on("#ll-r", (v) => {
+    const f = curvaFormula();
+    const r = num(v);
+    if (f) asegurarFormula(f.coeficientes, r);
+    else { const x = capitalDe(r); asegurarFormula([x.a, x.b, x.c], r); }
+    renderParametros();
+  });
   // vacío = valor por defecto; el servidor avisa cuando lo usa
   on("#p-dllv", (v) => { p().duracion_lluvia = num(v); });
   on("#p-tini", (v) => { p().t_inicio = num(v); });
@@ -349,11 +407,15 @@ function enlazarParametros() {
     sucio = true;
     guardarLocal();
   });
+  // a, b, c: editar uno pasa a calcular con la fórmula (si no existía, parte de Capital Federal de la misma R)
   for (const [k, sel] of [[0, "#ll-a"], [1, "#ll-b"], [2, "#ll-c"]]) {
     on(sel, (v) => {
-      const cur = curvaSel();
-      if (!cur || !cur.coeficientes) return;
-      cur.coeficientes[k] = num(v);
+      const f = curvaFormula();
+      const r = f ? recurrenciaDe(f.nombre) : recurrenciaDe(curvaSel()?.nombre);
+      const x = capitalDe(r);
+      const coef = f ? [...f.coeficientes] : [x.a, x.b, x.c];
+      coef[k] = num(v);
+      asegurarFormula(coef, r ?? x.r);
       renderParametros();
     });
   }
