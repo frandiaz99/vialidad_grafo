@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.hidraulica import SeccionSpec
-from ..core.lluvia import CurvaIDF, texto_formula
+from ..core.lluvia import CurvaIDF, formula_de_tabla, texto_formula
 from ..core.modelo import Isocrona, Nodo, Obra, Parametros
 
 
@@ -31,6 +31,8 @@ def obra_a_dict(obra: Obra) -> dict:
                 {"nombre": c.nombre,
                  "formula": "" if c.coeficientes and c.formula == texto_formula(*c.coeficientes) else c.formula,
                  "ecuacion_auto": "" if c.coeficientes else c.ecuacion() if not c.formula else "",
+                 # a, b, c que reproducen la tabla (solo para mostrar en pantalla; al recibir la obra se ignora)
+                 "coef_auto": None if c.coeficientes else list(formula_de_tabla(c.valores) or []) or None,
                  "coeficientes": list(c.coeficientes) if c.coeficientes else None,
                  "valores": [] if c.coeficientes else [round(float(x), 5) for x in c.valores]}
                 for c in (obra.curvas_lluvia or [ll])

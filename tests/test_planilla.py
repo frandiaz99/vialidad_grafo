@@ -147,3 +147,14 @@ def test_tablas_y_formula_elegida_en_pantalla_ida_y_vuelta(tmp_path):
     assert json_io.obra_desde_dict(d).lluvia.nombre == "Fórmula R=10"
     d["lluvia"]["seleccion"] = "R=10"  # volver a la tabla
     assert json_io.obra_desde_dict(d).lluvia.coeficientes is None
+
+
+def test_coeficientes_de_la_tabla_para_la_pantalla():
+    """La pantalla muestra en gris los a, b, c que reproducen la tabla seleccionada."""
+    obra = excel.plantilla_ejemplo()
+    curvas = {c["nombre"]: c for c in json_io.obra_a_dict(obra)["lluvia"]["curvas"]}
+    assert curvas["R=10"]["coef_auto"] == [459.9, -0.424, 25.6]
+    assert curvas["R=2"]["coef_auto"] is None  # es una fórmula: sus a, b, c ya están en "coeficientes"
+    if MB.exists():
+        d = json_io.obra_a_dict(legacy.obra_desde_control(MB / "D"))
+        assert next(c for c in d["lluvia"]["curvas"] if c["nombre"] == "R=10")["coef_auto"] == [649.41, -0.619, 0.0]

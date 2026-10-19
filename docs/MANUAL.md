@@ -147,8 +147,13 @@ I = a · d^b − c, aunque la obra traiga solo tablas:
 - o se escriben a, b, c (y la recurrencia de la fórmula) directamente: al cambiar uno se pasa a calcular con la
   fórmula;
 - o se aprieta **Usar** en una fila de la tabla "Régimen de lluvias en Capital Federal" (valores de referencia para
-  R = 2, 5, 10, 25, 50 y 100 años). La fila en uso queda resaltada; si después se edita un valor a mano, deja de
-  resaltarse.
+  R = 2, 5, 10, 25, 50 y 100 años).
+
+Los campos a, b, c muestran siempre la **curva en uso**: con la fórmula seleccionada, sus valores; con una tabla
+seleccionada quedan vacíos y en gris se ven los a, b, c que reproducen esa tabla (si escribís en uno, se pasa a la
+fórmula partiendo de esos valores). La fila de Capital Federal que coincide con la curva en uso queda resaltada
+("En uso"); si la lluvia de la obra no es de Capital Federal (por ejemplo `LLUVIA10` de MB: 649,41; −0,619; 0) no se
+resalta ninguna.
 
 Las tablas de la obra no se borran: quedan en el selector como "R=10 (tabla)" y se puede volver a ellas. La fórmula se
 llama "Fórmula R=…" y, al guardar el Excel, va a las filas a, b, c de la hoja `Obra` junto con la recurrencia
