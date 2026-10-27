@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tormenta de Diseño</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <strong>Tormenta de Diseño</strong>
+    <span class="sub">Tiempo de concentración y bloques alternados</span>
+  </div>
+  <label class="obra-nombre">
+    <span class="etiqueta-chica">Cuenca</span>
+    <input id="nombre" class="nombre" placeholder="Nombre de la cuenca" aria-label="Nombre de la cuenca">
+  </label>
+  <div class="acciones">
+    <span id="estado" class="estado" role="status" aria-live="polite"></span>
+    <button id="btn-excel" class="primario">Descargar Excel</button>
+    <button id="btn-nuevo" title="Borrar los datos de la cuenca (la tabla de lluvia vuelve a la original)">Nuevo</button>
+    <button id="btn-ejemplo" title="Cargar los datos de la planilla TCpara Fran.xlsx">Datos de ejemplo</button>
+  </div>
+</header>
+
+<div id="avisos" class="avisos-obra" hidden></div>
+
+<nav class="pestanas" role="tablist">
+  <button data-tab="tc" class="activa">1. Tiempo de concentración</button>
+  <button data-tab="lluvia">2. Lluvia</button>
+  <button data-tab="tormenta">3. Tormenta de diseño</button>
+</nav>
+
+<main>
+<!-- ============================================================ TC -->
+<section id="tab-tc" class="tab activa">
+  <div class="columnas">
+    <div class="tarjeta form">
+      <h3>Datos de la cuenca</h3>
+      <label>Área (ha) <input id="area_ha" type="number" step="any" class="dato"></label>
+      <label>Longitud del cauce LC (m) <input id="lc_m" type="number" step="any" class="dato"></label>
+      <label>Cota superior (m) <input id="cota_superior" type="number" step="any" class="dato"></label>
+      <label>Cota de descarga (m) <input id="cota_descarga" type="number" step="any" class="dato"></label>
+      <dl class="ficha derivados">
+        <dt>Área</dt><dd id="v-area"></dd>
+        <dt>LC</dt><dd id="v-lc"></dd>
+        <dt>Desnivel H</dt><dd id="v-h"></dd>
+        <dt>Pendiente longitudinal</dt><dd id="v-s"></dd>
+      </dl>
+    </div>
+    <div class="tarjeta">
+      <h3>Tiempo de concentración (h)</h3>
+      <table class="tabla compacta tc">
+        <tbody id="tabla-tc"></tbody>
+      </table>
+      <div class="adoptado">
+        <label for="duracion_h"><b>Duración de la tormenta de diseño (h)</b></label>
+        <div class="fila-adoptado">
+          <input id="duracion_h" type="number" step="any" min="0" class="dato">
+          <button id="btn-sugerido" title="Promedio redondeado hacia arriba a la hora entera">Usar sugerido</button>
+        </div>
+        <p class="nota">Se adopta una duración mayor o igual al Tc promedio. Si queda vacía se usa la sugerida.</p>
+      </div>
+    </div>
+    <div class="tarjeta formulas">
+      <h3>Fórmulas</h3>
+      <p class="nota">L en km, H en m, S en m/m.</p>
+      <ul>
+        <li><b>California:</b> (0,871·L³/H)<sup>0,385</sup></li>
+        <li><b>Témez:</b> 0,3·(L/S<sup>0,25</sup>)<sup>0,76</sup></li>
+        <li><b>Snyder:</b> 1,2·(L²/2/1,60934)<sup>0,3</sup></li>
+        <li><b>Kirpich:</b> 0,06628·L<sup>0,77</sup>/S<sup>0,385</sup></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ LLUVIA -->
+<section id="tab-lluvia" class="tab">
+  <div class="columnas">
+    <div class="tarjeta">
+      <h3>Ecuación de la lluvia: I = A / (d + B)<sup>C</sup></h3>
+      <p class="nota">I = intensidad (mm/h) · d = duración (min) · A, B, C = parámetros de ajuste por recurrencia</p>
+      <table class="tabla compacta lluvia">
+        <thead><tr><th>Recurrencia (años)</th><th>A</th><th>B</th><th>C</th><th></th></tr></thead>
+        <tbody id="tabla-lluvia"></tbody>
+      </table>
+      <button id="btn-agregar-r">Agregar recurrencia</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ TORMENTA -->
+<section id="tab-tormenta" class="tab">
+  <div class="filtro">
+    <span class="etiqueta">Recurrencias</span>
+    <span id="casillas-r" class="casillas-r"></span>
+    <label class="intervalo">Intervalo Δt (min)
+      <input id="intervalo_min" type="number" step="any" min="0" class="dato corto">
+    </label>
+    <span id="resumen-duracion" class="contador"></span>
+  </div>
+  <div id="tormentas"></div>
+</section>
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

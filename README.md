@@ -5,6 +5,10 @@ Reescritura en Python del sistema Fortran de DOS `RACIONAL.EXE` / `PLD.EXE` / `P
 racional **por hidrogramas** (el mismo algoritmo del original) y, para comparar, por el método
 **clásico** de la planilla `Libro1.xlsx`. Después dimensiona cada conducto con Manning.
 
+Este repositorio también incluye **[TormentaDiseno/](TormentaDiseno/README.md)**: tiempo de concentración de la
+cuenca y tormenta de diseño por bloques alternados (reemplaza la planilla `TCpara Fran.xlsx`). Es un programa
+aparte, con su propio `.exe`, y todos sus comandos se corren desde esa carpeta.
+
 Documentación:
 - [docs/MANUAL.md](docs/MANUAL.md): cómo se usa, casos que considera, planilla Excel y relación con el sistema antiguo.
 - [docs/ANOTACIONES.md](docs/ANOTACIONES.md): análisis del sistema antiguo, los dos métodos (variable en el tiempo y de áreas fijas), variables y problemas encontrados.

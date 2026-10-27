@@ -1,0 +1,7 @@
+openpyxl>=3.1
+flask>=3.0
+waitress>=3.0
+pywebview>=5.0
+# desarrollo y empaquetado
+pytest>=8.0
+pyinstaller>=6.0
