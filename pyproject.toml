@@ -1,0 +1,13 @@
+# Configuración de herramientas (no es un paquete instalable: se usa con requirements*.txt)
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["Método Racional"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]  # reglas por defecto de ruff + orden de imports
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]

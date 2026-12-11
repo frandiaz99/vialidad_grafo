@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import io
 import re
-import tempfile
-from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_file
 
@@ -15,16 +13,6 @@ from ..core.red import validar
 from ..io import excel, json_io, legacy
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-# Nombre del archivo viejo -> rol (se reconoce por el prefijo, sin extensión)
-_ROLES = [
-    ("datos", r"^(DATOS|DTS)"),
-    ("mtr", r"^MTR"),
-    ("lluvia", r"^LLUVIA"),
-    ("izq", r"^IZQ"),
-    ("ttl", r"^TTL"),
-    ("prt", r"^PRT"),
-]
 
 
 def create_app() -> Flask:
@@ -61,39 +49,8 @@ def create_app() -> Flask:
 
     @app.post("/api/importar-legacy")
     def importar_legacy():
-        archivos = request.files.getlist("archivos")
-        if not archivos:
-            raise ValueError("No se recibieron archivos")
-        with tempfile.TemporaryDirectory() as tmp:
-            rutas: dict[str, Path] = {}
-            lluvias: list[Path] = []
-            for f in archivos:
-                nombre = Path(f.filename or "").name
-                if re.match(r"^LLUVIA", nombre.upper()):  # todas las recurrencias
-                    destino = Path(tmp) / f"lluvia_{nombre}"
-                    f.save(destino)
-                    lluvias.append(destino)
-                    rutas.setdefault("lluvia", destino)
-                    continue
-                for rol, patron in _ROLES:
-                    if re.match(patron, nombre.upper()) and rol not in rutas:
-                        rutas[rol] = Path(tmp) / f"{rol}_{nombre}"
-                        f.save(rutas[rol])
-                        break
-            if lluvias:  # se calcula con la de menor recurrencia; las otras quedan para elegir
-                lluvias.sort(key=lambda x: legacy._numero(legacy.nombre_curva(x)))
-                rutas["lluvia"] = lluvias[0]
-            faltan = [r for r in ("datos", "lluvia") if r not in rutas]
-            if faltan:
-                raise ValueError("Faltan los archivos: " + ", ".join(x.upper() for x in faltan))
-            mtr_de_izq = request.form.get("mtr_de_izq") == "1" or "mtr" not in rutas
-            if mtr_de_izq and "izq" not in rutas:
-                raise ValueError("Falta el archivo MTR (o IZQ con la columna de tramos)")
-            obra = legacy.obra_desde_archivos(
-                rutas["datos"], mtr=rutas.get("mtr"), lluvia=rutas["lluvia"], izq=rutas.get("izq"),
-                ttl=rutas.get("ttl"), prt=rutas.get("prt"), mtr_de_izq=mtr_de_izq,
-                lluvias_extra=[x for x in lluvias if x != rutas["lluvia"]],
-            )
+        archivos = [(f.filename or "", f.read()) for f in request.files.getlist("archivos")]
+        obra = legacy.obra_desde_subidos(archivos, mtr_de_izq=request.form.get("mtr_de_izq") == "1")
         return jsonify(json_io.obra_a_dict(obra))
 
     def _obra_de_request():

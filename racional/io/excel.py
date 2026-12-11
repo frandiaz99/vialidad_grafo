@@ -15,9 +15,9 @@ Planilla de entrada (una obra):
 from __future__ import annotations
 
 import unicodedata
+import zipfile
 from pathlib import Path
 
-import numpy as np
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -121,7 +121,10 @@ def _filas(ws):
 
 
 def leer_obra(path) -> Obra:
-    wb = load_workbook(path, data_only=True)
+    try:
+        wb = load_workbook(path, data_only=True)
+    except (zipfile.BadZipFile, KeyError, OSError) as e:  # no es un .xlsx o está dañado
+        raise ErrorPlanilla("El archivo no es una planilla .xlsx válida") from e
     if es_formato_libro1(wb):
         return _leer_libro1(wb)
     p = {k: d for k, _, d in PARAMETROS_OBRA}
@@ -637,7 +640,6 @@ def plantilla_ejemplo() -> Obra:
     ant = {1: [], 2: [], 3: [1, 2], 4: [3], 5: [], 6: [4, 5]}
     tramo = {1: "1-3", 2: "2-3", 3: "3-4", 4: "4-6", 5: "5-6", 6: "6-desc."}
     import json
-    from pathlib import Path
 
     obra = Obra(nombre="Ejemplo (Libro1)")
     # Las curvas de la hoja LLUVIA de Libro1: R=2 como fórmula, el resto como tabla
