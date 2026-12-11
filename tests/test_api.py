@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from racional.api.main import app
 
-HARAS = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
+EJEMPLO = Path(__file__).resolve().parent / "datos" / "ejemplo_legacy"
 
 
 @pytest.fixture(scope="module")
@@ -129,12 +129,11 @@ def test_importar_archivo_que_no_es_excel(cliente):
     assert r.status_code == 400
 
 
-@pytest.mark.skipif(not HARAS.exists(), reason="faltan los archivos originales")
 def test_importar_sistema_viejo_y_calcular(cliente):
-    archivos = [("archivos", (n, (HARAS / n).read_bytes())) for n in ("DATOS", "LLUVIA02", "IZQ", "TTL", "PRT")]
+    archivos = [("archivos", (n, (EJEMPLO / n).read_bytes())) for n in ("DATOS", "LLUVIA02", "IZQ", "TTL", "PRT")]
     r = cliente.post("/api/v1/obras/importar-legacy", files=archivos, data={"mtr_de_izq": "true"})
     assert r.status_code == 200, r.text
     obra = r.json()
-    assert len(obra["nodos"]) == 99
+    assert len(obra["nodos"]) == 12
     res = cliente.post("/api/v1/obras/calcular", json=obra).json()
-    assert res["nodos"][0]["t_q_max"] == 16
+    assert res["nodos"][0]["t_q_max"] == 12

@@ -93,8 +93,8 @@ Código fuente (`Racional subrutinas/SUBRUT/`, Fortran 77, texto plano; abrir co
 | `TMP` | `2I3, F6.2, F8.2, 240F8.2` | Interno: nodo, retardo, resto del redondeo, Qmáx, C·A(t) acumulado |
 | `PRT` | varios | Resultados: Qmáx, T Qmáx, L, S, n, tipo, N°, D o B, V, tirante, sumidero, φ, talud |
 
-Ejemplo de una línea de `DATOS`: `150.00  5 0.00 0.40  16 1.62 0.40` significa caño de 150 m; el área
-de la subcuenca vale 0 ha a los 5 min y crece en línea recta hasta 1,62 ha a los 16 min, con C = 0,40.
+Ejemplo de una línea de `DATOS`: `120.00  5 0.00 0.55  12 0.80 0.55` significa caño de 120 m; el área
+de la subcuenca vale 0 ha a los 5 min y crece en línea recta hasta 0,80 ha a los 12 min, con C = 0,55.
 
 `LLUVIA02` es exactamente I = 343 · d^(-0,481) − 12 (Capital Federal, 2 años). Las otras
 recurrencias son solo tablas.
@@ -118,11 +118,14 @@ que estar numerados en forma contigua y ordenados de aguas arriba a aguas abajo.
 
 | Carpeta | Contenido |
 |---|---|
-| `RACIONAL/` | Instalación en uso con la obra **Urbanización Haras**: 99 nodos en `DATOS`, `IZQ`, `PRT` y `TMP`, pero el `MTR` es de otra versión de la red (62 nodos). La red correcta sale de la columna "tramo" del `IZQ` |
+| `RACIONAL/` | Instalación en uso con una obra real de 99 nodos en `DATOS`, `IZQ`, `PRT` y `TMP`, pero el `MTR` era de otra versión de la red (62 nodos). La red correcta salía de la columna "tramo" del `IZQ` |
 | `Racional Programa Original/Racional/` | Los mismos programas con un ejemplo de 5 nodos |
-| `Racional subrutinas/` | Carpeta del programador: código fuente, `RACION-2.EXE`, `IZQ.EXE`, la obra **Esmeraldas – Cuenca V – Quebrada 6** (archivos `*6`, `*63`, 41 caños circulares, lluvia I = 42,88 · d^-0,31 · I(24h)) y planillas de Lotus 1-2-3 (`*.WK1`) |
+| `Racional subrutinas/` | Carpeta del programador: código fuente, `RACION-2.EXE`, `IZQ.EXE`, una segunda obra real (41 caños circulares, con su propia ecuación de lluvia) y planillas de Lotus 1-2-3 (`*.WK1`) |
 
-En Esmeraldas se usó un diámetro mínimo de 0,60 m, que no queda grabado en ningún archivo.
+En esa obra se usó un diámetro mínimo de 0,60 m, que no queda grabado en ningún archivo.
+
+Los datos de las obras reales se quitaron del repositorio; quedan los programas y el código fuente.
+Para probar la lectura de los archivos viejos hay una obra inventada en `tests/datos/ejemplo_legacy`.
 
 ---
 
@@ -298,6 +301,6 @@ sin que se note.
 **En el sistema antiguo**
 
 - `RACION-2.EXE`: la opción "ecuación de lluvia 2" daría I = 0.
-- Haras: el `MTR` no corresponde a los resultados guardados.
+- En la obra de 99 nodos, el `MTR` no correspondía a los resultados guardados.
 - Todo es interactivo por consola, sin forma de repetir una corrida. Imprime directo a LPT1 y usa
   rutas fijas (`c:\1\...`).

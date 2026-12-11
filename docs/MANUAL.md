@@ -107,7 +107,7 @@ La obra en edición se guarda en el navegador y se puede retomar con "Continuar"
 ```
 
 ```bash
-.venv\Scripts\python -m racional importar "Método Racional/Método Racional/RACIONAL" --mtr-de-izq -o haras.xlsx
+.venv\Scripts\python -m racional importar tests/datos/ejemplo_legacy --mtr-de-izq -o ejemplo.xlsx
 ```
 
 | Comando | Qué hace |
@@ -341,13 +341,14 @@ codificación CP437; el importador los lee directamente.
 
 ### 5.3 Verificación contra el sistema antiguo
 
-Las pruebas (`.venv\Scripts\python -m pytest`, 28 pruebas) recalculan las corridas guardadas del
-sistema antiguo:
+Las pruebas (`.venv\Scripts\python -m pytest`) recalculan una obra en el formato del
+sistema antiguo y la planilla `Libro1.xlsx`. Los datos de obras reales se quitaron del repositorio:
 
 | Obra | Nodos | Resultado |
 |---|---|---|
-| Haras | 99 (canales trapeciales) | Coinciden Qmáx, T Qmáx, retardo, velocidad, tirante y sumidero. Un empate numérico en el nodo 99 (2,6355 contra 2,6353), por la precisión simple del Fortran |
-| Esmeraldas | 41 (caños circulares) | Coinciden todos los valores |
+| Obra real A (no publicada) | 99 (canales trapeciales) | Coincidieron Qmáx, T Qmáx, retardo, velocidad, tirante y sumidero. Un empate numérico en un nodo, por la precisión simple del Fortran |
+| Obra real B (no publicada) | 41 (caños circulares) | Coincidieron todos los valores |
+| Obra inventada (`tests/datos/ejemplo_legacy`) | 12 (caños, canal rectangular y trapeciales) | Prueba de regresión: sus `PRT` y `TMP` los generó el motor ya verificado |
 | `Libro1.xlsx` | 6 | Se reproducen la hoja `MUR` (variable en el tiempo) y la hoja `Datos` (áreas fijas) |
 
 ## 6. Instalación para desarrollo y generación del .exe

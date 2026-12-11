@@ -8,7 +8,8 @@ A REST API that sizes urban storm drain networks. Given a network of nodes, thei
 rainfall curve, it computes the design flow at every node and sizes each pipe or channel.
 
 It is a Python rewrite of a Fortran program for DOS (`RACIONAL.EXE`, 1983-1994), and it
-**reproduces the original program's results** on two networks of 99 and 41 nodes.
+**reproduces the original program's results** on two real networks of 99 and 41 nodes (that data
+is not published; the repo ships an invented example instead).
 
 **Live demo:** _add the Render URL here_ · **Interactive docs:** `/docs` (Swagger UI) and `/redoc`
 
@@ -111,9 +112,12 @@ ruff check .
 pytest --cov=racional
 ```
 
-- **Regression against the original Fortran:** the Haras (99 nodes, trapezoidal channels) and
-  Esmeraldas (41 nodes, circular pipes) networks match the original output files in peak flow, peak
-  time, travel time, velocity, depth and inlet flow.
+- **Validated against the original Fortran:** on two real networks (99 nodes with trapezoidal
+  channels, 41 with circular pipes) the engine matched the original output files in peak flow, peak
+  time, travel time, velocity, depth and inlet flow. Those files belong to real projects and are not
+  in the repo.
+- **Regression tests** on an invented 12-node network in the legacy file format
+  (`tests/datos/ejemplo_legacy`, built by `tests/datos/generar_ejemplo_legacy.py`).
 - **API tests** with FastAPI's `TestClient`: happy paths, validation errors, file import and export.
 - GitHub Actions runs lint and tests on Python 3.11 and 3.12, then builds the Docker image and
   calls the running container.

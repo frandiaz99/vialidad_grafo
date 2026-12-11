@@ -37,13 +37,13 @@ dos planillas para imprimir.
 ## Migrar obras del sistema viejo
 
 ```bash
-python -m racional importar "Método Racional/Método Racional/RACIONAL" --mtr-de-izq -o haras.xlsx
+python -m racional importar tests/datos/ejemplo_legacy --mtr-de-izq -o ejemplo.xlsx
 ```
 
 Lee los archivos de control `D` y `S` y, a partir de ellos, `DATOS`, `MTR`, `LLUVIAxx`, `IZQ`,
 `TTL` y `PRT`. Del `PRT` toma los conductos ya diseñados. Con `--mtr-de-izq`, las conexiones se
-arman con la columna "tramo" del `IZQ` (`3-8` significa que el nodo 3 descarga en el 8). Es
-necesario en Haras, porque su `MTR` es de otra versión de la red. En la web, el mismo proceso
+arman con la columna "tramo" del `IZQ` (`3-8` significa que el nodo 3 descarga en el 8). Sirve
+cuando el `MTR` no corresponde a la red guardada en el `IZQ`. En la web, el mismo proceso
 está en el botón **Importar sistema viejo**.
 
 ## Verificación
@@ -52,10 +52,11 @@ está en el botón **Importar sistema viejo**.
 .venv\Scripts\python -m pytest
 ```
 
-- **Haras** (99 nodos, canales trapeciales) y **Esmeraldas** (41 nodos, caños circulares):
-  reproducen los `PRT`/`TMP` del programa original en Qmáx, T(Qmáx), retardo, velocidad,
-  tirante y caudal de sumidero. Solo hay un empate numérico en Haras nodo 99 (2,6355 contra
-  2,6353), causado por la precisión simple del Fortran.
+- **Contra el programa original:** el motor se verificó con dos obras reales corridas en el
+  `RACIONAL.EXE` (99 nodos con canales trapeciales y 41 con caños circulares): coincidieron Qmáx,
+  T(Qmáx), retardo, velocidad, tirante y caudal de sumidero. Esos datos no se publican.
+- **Obra inventada** (`tests/datos/ejemplo_legacy`, 12 nodos): los archivos en el formato viejo, generados con
+  `tests/datos/generar_ejemplo_legacy.py`, prueban la lectura y detectan cambios en los resultados.
 - **Libro1.xlsx**: se reproducen la hoja `MUR` (hidrogramas) y la hoja `Datos` (método clásico).
 
 ## Estructura
