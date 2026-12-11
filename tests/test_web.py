@@ -6,7 +6,7 @@ from openpyxl import load_workbook
 
 from racional.web.app import create_app
 
-OBRA_A = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
+EJEMPLO = Path(__file__).resolve().parent / "datos" / "ejemplo_legacy"
 
 
 @pytest.fixture
@@ -54,16 +54,13 @@ def test_errores_legibles(cliente):
     assert res["nodos"][0]["avisos"]
 
 
-@pytest.mark.skipif(not OBRA_A.exists(), reason="faltan los archivos originales")
 def test_importar_sistema_viejo(cliente):
-    archivos = [(open(OBRA_A / n, "rb"), n) for n in ("DATOS", "LLUVIA02", "IZQ", "TTL", "PRT")]
+    archivos = [(io.BytesIO((EJEMPLO / n).read_bytes()), n) for n in ("DATOS", "LLUVIA02", "IZQ", "TTL", "PRT")]
     r = cliente.post("/api/importar-legacy", data={"archivos": archivos, "mtr_de_izq": "1"},
                      content_type="multipart/form-data")
-    for f, _ in archivos:
-        f.close()
     obra = r.get_json()
     assert r.status_code == 200, obra
-    assert obra["nombre"] == "Urbanizacion OBRA_A"
-    assert len(obra["nodos"]) == 99
+    assert obra["nombre"] == "Barrio Ejemplo (datos inventados)"
+    assert len(obra["nodos"]) == 12
     res = cliente.post("/api/calcular", json=obra).get_json()
-    assert res["nodos"][0]["t_q_max"] == 16
+    assert res["nodos"][0]["t_q_max"] == 12

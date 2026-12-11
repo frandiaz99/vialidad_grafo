@@ -9,7 +9,7 @@ def test_circular_dada_pendiente_redondea_diametro_comercial():
     r = dimensionar(0.46, SeccionSpec("C", 1, 0.013, pendiente=0.022))
     assert r.diametro == pytest.approx(0.5)  # teórico 0.452 m -> 0.50
     assert r.capacidad == pytest.approx(0.46, rel=1e-6)  # el tirante se ajusta al caudal
-    # Con diámetro mínimo 0.60 m (como en obra B, PRT63 nodo 1)
+    # Con diámetro mínimo 0.60 m
     r = dimensionar(0.46, SeccionSpec("C", 1, 0.013, pendiente=0.022, diametro_min=0.6))
     assert r.diametro == pytest.approx(0.6)
     assert r.velocidad == pytest.approx(3.23, abs=0.01)
