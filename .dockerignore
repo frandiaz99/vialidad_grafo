@@ -10,6 +10,5 @@ build
 dist
 tests
 docs
-Método Racional
 *.xlsx
 *.spec

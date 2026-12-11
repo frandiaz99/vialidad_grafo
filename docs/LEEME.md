@@ -1,7 +1,7 @@
 # Método Racional – desagües pluviales
 
 Reescritura en Python del sistema Fortran de DOS `RACIONAL.EXE` / `PLD.EXE` / `PLR.EXE`
-(carpeta `Método Racional/`). Calcula los caudales de una red de desagües por el método
+(los programas originales no están en el repositorio). Calcula los caudales de una red de desagües por el método
 racional **por hidrogramas** (el mismo algoritmo del original) y, para comparar, por el método
 **clásico** de la planilla `Libro1.xlsx`. Después dimensiona cada conducto con Manning.
 
