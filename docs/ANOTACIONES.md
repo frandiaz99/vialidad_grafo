@@ -1,6 +1,6 @@
 # Anotaciones: análisis del sistema antiguo y del método racional
 
-Notas del análisis de los archivos de `Método Racional/` y de `Libro1.xlsx`, escritas para
+Notas del análisis de los archivos del sistema antiguo y de `Libro1.xlsx`, escritas para
 alguien de sistemas (no de hidráulica).
 
 **Nombres que se usan en este documento**
@@ -65,7 +65,7 @@ en Windows de 64 bits y hoy dependen de Windows XP o anterior.
 El `RACIONAL.EXE` en uso sale de `RCNL11.FOR`. Se comprobó buscando dentro de cada ejecutable los
 mensajes que escribe cada versión del código.
 
-Código fuente (`Racional subrutinas/SUBRUT/`, Fortran 77, texto plano; abrir con codificación CP437):
+Código fuente (Fortran 77, texto plano; abrir con codificación CP437):
 
 | Archivo | Contenido |
 |---|---|
@@ -124,7 +124,7 @@ que estar numerados en forma contigua y ordenados de aguas arriba a aguas abajo.
 
 En esa obra se usó un diámetro mínimo de 0,60 m, que no queda grabado en ningún archivo.
 
-Los datos de las obras reales se quitaron del repositorio; quedan los programas y el código fuente.
+Los programas, el código fuente y los datos de las obras reales no están en el repositorio.
 Para probar la lectura de los archivos viejos hay una obra inventada en `tests/datos/ejemplo_legacy`.
 
 ---
