@@ -1,9 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  push:  # cualquier rama, así cada cambio se prueba antes del merge
+  workflow_dispatch:
 
 jobs:
   test:
