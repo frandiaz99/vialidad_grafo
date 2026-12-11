@@ -6,15 +6,16 @@ racional **por hidrogramas** (el mismo algoritmo del original) y, para comparar,
 **clásico** de la planilla `Libro1.xlsx`. Después dimensiona cada conducto con Manning.
 
 Documentación:
-- [docs/MANUAL.md](docs/MANUAL.md): cómo se usa, casos que considera, planilla Excel y relación con el sistema antiguo.
-- [docs/ANOTACIONES.md](docs/ANOTACIONES.md): análisis del sistema antiguo, los dos métodos (variable en el tiempo y de áreas fijas), variables y problemas encontrados.
+- [MANUAL.md](MANUAL.md): cómo se usa, casos que considera, planilla Excel y relación con el sistema antiguo.
+- [ANOTACIONES.md](ANOTACIONES.md): análisis del sistema antiguo, los dos métodos (variable en el tiempo y de áreas fijas), variables y problemas encontrados.
 
-Tres formas de usarlo, todas con el mismo motor de cálculo:
+Cuatro formas de usarlo, todas con el mismo motor de cálculo:
 
 | Forma | Cómo |
 |---|---|
 | **Programa de Windows** | `dist\Racional.exe`: doble clic, no requiere instalar nada |
 | **Página web** | `.venv\Scripts\python -m flask --app racional.web.app run` y abrir http://localhost:5000 |
+| **API REST (FastAPI)** | `uvicorn racional.api.main:app --reload` y abrir http://localhost:8000/docs |
 | **Línea de comandos** | `.venv\Scripts\python -m racional calcular obra.xlsx --pdf` |
 
 ## Planilla de entrada (Excel)
@@ -62,6 +63,7 @@ está en el botón **Importar sistema viejo**.
 ```
 racional/core/   lluvia.py, hidraulica.py (Manning), hidrograma.py (RCNL11/12), clasico.py, red.py, modelo.py
 racional/io/     legacy.py (archivos viejos), excel.py, json_io.py, pdf.py
+racional/api/    main.py (FastAPI) + schemas.py (Pydantic)
 racional/web/    app.py (Flask) + templates/ + static/ (sin dependencias externas)
 racional/cli.py, racional/desktop.py (Racional.exe), racional.spec (PyInstaller)
 ```
