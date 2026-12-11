@@ -1,0 +1,8 @@
+# Blueprint de Render: New > Blueprint y elegir este repo. Usa el Dockerfile.
+services:
+  - type: web
+    name: racional-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true

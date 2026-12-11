@@ -8,7 +8,7 @@ from openpyxl import Workbook, load_workbook
 from racional.core import clasico, hidrograma
 from racional.io import excel, json_io, legacy
 
-HARAS = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
+EJEMPLO = Path(__file__).resolve().parent / "datos" / "ejemplo_legacy"
 
 
 def _planilla_con_lluvias(ruta, recurrencia=None):
@@ -55,9 +55,8 @@ def test_recurrencia_inexistente_es_error(tmp_path):
         excel.leer_obra(tmp_path / "a.xlsx")
 
 
-@pytest.mark.skipif(not HARAS.exists(), reason="faltan los archivos originales")
 def test_sistema_antiguo_trae_las_cuatro_recurrencias():
-    obra = legacy.obra_desde_control(HARAS / "D", HARAS / "S", mtr_de_izq=True)
+    obra = legacy.obra_desde_control(EJEMPLO / "D", EJEMPLO / "S", mtr_de_izq=True)
     assert [c.nombre for c in obra.curvas_lluvia] == ["R=2", "R=5", "R=10", "R=50"]
     assert obra.lluvia.nombre == "R=2"  # la que indica el archivo D
     assert all(c.duracion_max == 240 for c in obra.curvas_lluvia)  # LLUVIA10 traía dos 0.00 de más

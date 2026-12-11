@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:  # cualquier rama, así cada cambio se prueba antes del merge
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: pytest --cov=racional --cov-report=term-missing
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t racional-api .
+      - name: Smoke test
+        run: |
+          docker run -d -p 8000:8000 --name api racional-api
+          for i in $(seq 1 20); do curl -fs http://localhost:8000/health && break; sleep 1; done
+          curl -fs http://localhost:8000/api/v1/plantilla \
+            | curl -fs -X POST http://localhost:8000/api/v1/obras/calcular -H 'Content-Type: application/json' -d @- \
+            | python3 -c "import json, sys; r = json.load(sys.stdin); assert len(r['nodos']) == 6; print('ok')"

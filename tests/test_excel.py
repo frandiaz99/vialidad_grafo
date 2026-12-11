@@ -6,7 +6,7 @@ from openpyxl import load_workbook
 from racional.core import clasico, hidrograma
 from racional.io import excel, legacy
 
-HARAS = Path(__file__).resolve().parents[1] / "Método Racional" / "Método Racional" / "RACIONAL"
+EJEMPLO = Path(__file__).resolve().parent / "datos" / "ejemplo_legacy"
 
 
 def _iguales(a, b):
@@ -27,13 +27,12 @@ def test_plantilla_ida_y_vuelta(tmp_path):
     _iguales(obra, leida)
 
 
-@pytest.mark.skipif(not HARAS.exists(), reason="faltan los archivos originales")
-def test_migracion_haras_ida_y_vuelta(tmp_path):
-    obra = legacy.obra_desde_control(HARAS / "D", HARAS / "S", mtr_de_izq=True)
-    excel.escribir_obra(obra, tmp_path / "haras.xlsx")
-    leida = excel.leer_obra(tmp_path / "haras.xlsx")
-    assert leida.nombre == "Urbanizacion HARAS"
-    assert leida.nodos[8].anteriores == [3, 7]
+def test_migracion_sistema_viejo_ida_y_vuelta(tmp_path):
+    obra = legacy.obra_desde_control(EJEMPLO / "D", EJEMPLO / "S", mtr_de_izq=True)
+    excel.escribir_obra(obra, tmp_path / "obra.xlsx")
+    leida = excel.leer_obra(tmp_path / "obra.xlsx")
+    assert leida.nombre == "Barrio Ejemplo (datos inventados)"
+    assert leida.nodos[8].anteriores == [6, 7]
     _iguales(obra, leida)
 
 

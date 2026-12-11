@@ -31,7 +31,7 @@ CODIFICACION = "cp437"
 
 def _lineas(path: str | Path) -> list[str]:
     texto = Path(path).read_bytes().decode(CODIFICACION).replace("\x1a", "")  # Ctrl-Z = fin de archivo DOS
-    return [l.rstrip("\r\n") for l in texto.splitlines()]
+    return [linea.rstrip("\r\n") for linea in texto.splitlines()]
 
 
 def _campos(linea: str, anchos: list[int]) -> list[str]:
@@ -57,7 +57,7 @@ def _i(s: str) -> int:
 
 def leer_control(path) -> list[str]:
     """Archivos D o S: una ruta por línea."""
-    return [l.strip() for l in _lineas(path) if l.strip()]
+    return [linea.strip() for linea in _lineas(path) if linea.strip()]
 
 
 def leer_datos(path) -> list[tuple[float, list[Isocrona]]]:
@@ -136,8 +136,8 @@ class Titulo:
 
 
 def leer_ttl(path) -> Titulo:
-    l = _lineas(path) + ["", "", "", ""]
-    return Titulo(l[0].strip(), l[1].strip(), l[2].strip(), _i(l[3][:2]) if l[3].strip() else 0)
+    ln = _lineas(path) + ["", "", "", ""]
+    return Titulo(ln[0].strip(), ln[1].strip(), ln[2].strip(), _i(ln[3][:2]) if ln[3].strip() else 0)
 
 
 @dataclass
@@ -290,8 +290,12 @@ def obra_desde_control(path_d, path_s=None, **kw) -> Obra:
     original, p. ej. c:\\1\\Datos -> <carpeta>/Datos)."""
     base = Path(path_d).parent
 
+    # DOS no distingue mayúsculas: "c:\\1\\Datos" puede ser el archivo DATOS (en Linux sí importa)
+    por_nombre = {x.name.lower(): x for x in base.iterdir() if x.is_file()}
+
     def local(ruta: str) -> Path:
-        return base / re.split(r"[\\/]", ruta)[-1]
+        nombre = re.split(r"[\\/]", ruta)[-1]
+        return por_nombre.get(nombre.lower(), base / nombre)
 
     d = leer_control(path_d)
     datos, prt, lluvia, _tmp, mtr = (local(x) for x in d[:5])
@@ -305,3 +309,54 @@ def obra_desde_control(path_d, path_s=None, **kw) -> Obra:
         ttl, izq = local(s[0]), local(s[1])
     return obra_desde_archivos(datos, mtr=mtr, lluvia=lluvia, izq=izq, ttl=ttl,
                                prt=prt if prt.exists() else None, **kw)
+
+
+# Nombre del archivo viejo -> rol (se reconoce por el prefijo, sin extensión)
+_ROLES = [
+    ("datos", r"^(DATOS|DTS)"),
+    ("mtr", r"^MTR"),
+    ("lluvia", r"^LLUVIA"),
+    ("izq", r"^IZQ"),
+    ("ttl", r"^TTL"),
+    ("prt", r"^PRT"),
+]
+
+
+def obra_desde_subidos(archivos, mtr_de_izq: bool = False) -> Obra:
+    """Arma la obra desde archivos subidos (web o API): ``archivos`` es una lista de
+    ``(nombre, contenido en bytes)``. Cada archivo se reconoce por el prefijo de su nombre."""
+    import tempfile
+
+    archivos = list(archivos)
+    if not archivos:
+        raise ValueError("No se recibieron archivos")
+    with tempfile.TemporaryDirectory() as tmp:
+        rutas: dict[str, Path] = {}
+        lluvias: list[Path] = []
+        for nombre, contenido in archivos:
+            nombre = Path(nombre or "").name
+            if re.match(r"^LLUVIA", nombre.upper()):  # todas las recurrencias
+                destino = Path(tmp) / f"lluvia_{nombre}"
+                destino.write_bytes(contenido)
+                lluvias.append(destino)
+                rutas.setdefault("lluvia", destino)
+                continue
+            for rol, patron in _ROLES:
+                if re.match(patron, nombre.upper()) and rol not in rutas:
+                    rutas[rol] = Path(tmp) / f"{rol}_{nombre}"
+                    rutas[rol].write_bytes(contenido)
+                    break
+        if lluvias:  # se calcula con la de menor recurrencia; las otras quedan para elegir
+            lluvias.sort(key=lambda x: _numero(nombre_curva(x)))
+            rutas["lluvia"] = lluvias[0]
+        faltan = [r for r in ("datos", "lluvia") if r not in rutas]
+        if faltan:
+            raise ValueError("Faltan los archivos: " + ", ".join(x.upper() for x in faltan))
+        mtr_de_izq = mtr_de_izq or "mtr" not in rutas
+        if mtr_de_izq and "izq" not in rutas:
+            raise ValueError("Falta el archivo MTR (o IZQ con la columna de tramos)")
+        return obra_desde_archivos(
+            rutas["datos"], mtr=rutas.get("mtr"), lluvia=rutas["lluvia"], izq=rutas.get("izq"),
+            ttl=rutas.get("ttl"), prt=rutas.get("prt"), mtr_de_izq=mtr_de_izq,
+            lluvias_extra=[x for x in lluvias if x != rutas["lluvia"]],
+        )
